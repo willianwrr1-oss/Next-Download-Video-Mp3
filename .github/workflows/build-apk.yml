@@ -14,6 +14,55 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # Arquivos enviados soltos na raiz (sem as pastas) vão para o lugar certo antes de compilar.
+      - name: Arrumar arquivos soltos
+        run: |
+          cat > "$RUNNER_TEMP/arrumar.py" <<'PY'
+          import pathlib, re, sys
+          root = pathlib.Path('.')
+          main = root / 'app/src/main'
+          ROOT_GRADLE = """plugins {
+              id("com.android.application") version "8.5.2" apply false
+              id("org.jetbrains.kotlin.android") version "2.0.20" apply false
+              id("org.jetbrains.kotlin.plugin.compose") version "2.0.20" apply false
+          }
+          """
+          def move(src, dst):
+              dst.parent.mkdir(parents=True, exist_ok=True)
+              src.replace(dst)
+              print(f'{src} -> {dst}')
+          gradle = root / 'build.gradle.kts'
+          if gradle.exists() and 'applicationId' in gradle.read_text(encoding='utf-8'):
+              move(gradle, root / 'app/build.gradle.kts')
+          if not gradle.exists():
+              gradle.write_text(ROOT_GRADLE, encoding='utf-8')
+              print('build.gradle.kts da raiz refeito')
+          for f in sorted(root.iterdir()):
+              if not f.is_file() or f.suffix not in ('.kt', '.js', '.xml', '.txt', '.jks'):
+                  continue
+              if f.suffix == '.jks':
+                  sys.exit(f'{f} esta na raiz. A chave so pode ficar em app/ e nao deve ser trocada.')
+              if f.suffix == '.kt':
+                  package = re.search(r'^package\s+([\w.]+)', f.read_text(encoding='utf-8'), re.M)
+                  if package:
+                      move(f, main / 'java' / package[1].replace('.', '/') / f.name)
+              elif f.suffix == '.js' or f.name == 'historico.txt':
+                  move(f, main / 'assets' / f.name)
+              elif f.suffix == '.xml':
+                  same = list(main.rglob(f.name))
+                  if len(same) != 1:
+                      sys.exit(f'Nao sei em que pasta colocar {f}. Envie dentro da pasta certa.')
+                  move(f, same[0])
+          PY
+          python3 "$RUNNER_TEMP/arrumar.py"
+          git add -A
+          if ! git diff --cached --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -q -m "Arrumar arquivos enviados na raiz"
+            git push || echo "::warning::Nao consegui salvar a arrumacao no repositorio; o build segue normalmente."
+          fi
+
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
