@@ -109,13 +109,32 @@ class Insta(
         cancel()
         error = null
         showPage = true
-        scope.launch { runCatching { go(SITE + "accounts/login/") } }
+        job = scope.launch {
+            runCatching { go(SITE + "accounts/login/") }
+            // assim que o login termina, volta sozinho para a lista
+            while (showPage && !loggedIn()) delay(1000)
+            if (!showPage) return@launch
+            delay(1500)
+            job = null
+            back()
+        }
+    }
+
+    /** Resumo do que a página entregou, para copiar quando algo vier vazio. */
+    val report: String get() = "Conectado: ${loggedIn()}\nSeção: ${section.label}\n" + log
+
+    private val log = StringBuffer()
+
+    private fun note(text: String) {
+        if (log.length > 6000) log.setLength(0)
+        log.append(text).append('\n')
     }
 
     /** Volta da página para a lista e tenta de novo o que faltou. */
     fun back() {
         showPage = false
         needLogin = false
+        ended = emptySet()
         val f = folder
         when {
             user.isEmpty() && f == null -> error = null
@@ -211,7 +230,13 @@ class Insta(
                 gather(4) { size() > before }
             }
             if (limited || blocked()) explain("")
-            else if (size() == before) ended = ended + s
+            else if (size() == before) {
+                ended = ended + s
+                if (!loggedIn()) {
+                    needLogin = true
+                    error = "Sem login, o Instagram mostra só as primeiras publicações. Entre na sua conta para ver o resto."
+                }
+            }
         }
     }
 
@@ -348,12 +373,17 @@ class Insta(
     private fun blocked() = path.startsWith("/accounts/login") || path.startsWith("/challenge") || path.startsWith("/accounts/suspended")
 
     private fun explain(otherwise: String) {
-        needLogin = !loggedIn() || path.startsWith("/accounts/login")
+        val sent = path.startsWith("/accounts/login")
+        needLogin = !loggedIn() || sent
         error = when {
             closed -> "@$user é um perfil privado. Este modo organiza só páginas públicas."
             limited -> "O Instagram pediu uma pausa por excesso de consultas. Espere alguns minutos antes de tentar de novo."
             path.startsWith("/challenge") || path.startsWith("/accounts/suspended") -> "O Instagram quer confirmar algo na sua conta. Toque em Ver a página e siga o que ele pedir."
-            needLogin -> "O Instagram pede login para mostrar isso. Entre na sua conta uma vez; a sessão fica só neste aparelho."
+            sent && loggedIn() -> "Sua sessão no Instagram venceu. Entre de novo."
+            sent -> "Ao abrir essa página sem conta, o Instagram mandou para a tela de login. Ele faz isso também com perfis públicos. Entre uma vez; a sessão fica só neste aparelho."
+            !loggedIn() && folder == null && (section == Section.STORIES || section == Section.HIGHLIGHTS) ->
+                "O Instagram só costuma mostrar ${section.label.lowercase()} para quem está conectado, mesmo em perfis públicos."
+            !loggedIn() -> "A página abriu, mas o Instagram não entregou as publicações sem login. Toque em Ver a página para conferir ou entre na sua conta."
             else -> otherwise
         }
     }
@@ -383,6 +413,7 @@ class Insta(
         changes = 0
         path = ""
         current = url
+        note("Abrir $url")
         p.load(url)
     }
 
@@ -408,7 +439,10 @@ class Insta(
         val raw = page?.eval("window.__ig?window.__ig.take():''").orEmpty()
         if (!raw.startsWith("{")) return
         val batch = readBatch(raw)
+        if (path != batch.path) note("  página: ${batch.path}")
         path = batch.path
+        if (batch.records.isNotEmpty()) note("  recebido: ${batch.records.count { it.post != null }} posts, ${batch.records.count { it.folder != null }} destaques/stories")
+        if (batch.limited && !limited) note("  aviso 429")
         limited = limited || batch.limited
         batch.records.forEach(::keep)
     }

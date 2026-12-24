@@ -59,6 +59,10 @@
         continue;
       }
       if (o.username && 'is_private' in o) emit('u' + o.username, 1, { k: 'user', user: str(o.username), pk: str(o.pk || o.id), priv: o.is_private === true, name: str(o.full_name) });
+      // sem login, o post vem só com o número
+      if (!o.code && !o.shortcode && /^\d{6,}/.test(str(o.pk || o.id)) && isMedia(o) && (o.user || o.owner || 'caption' in o)) {
+        o = Object.assign({}, o, { code: codeOf(str(o.pk || o.id).split('_')[0]) });
+      }
       if ((o.code || o.shortcode) && isMedia(o)) {
         var r = record(o, 'post');
         emit('p' + r.code + location.pathname, score(r), r);
@@ -105,6 +109,20 @@
       text(s.textContent);
     });
   }
+  // o que está desenhado na tela: serve quando a página não traz os dados em separado (comum sem login)
+  function visible() {
+    document.querySelectorAll('a[href*="/p/"],a[href*="/reel/"]').forEach(function (a) {
+      var m = /^\/(?:([^\/]+)\/)?(p|reel)\/([\w-]+)/.exec(a.pathname), img = a.querySelector('img');
+      if (!m || !img || !(img.currentSrc || img.src)) return;
+      emit('p' + m[3] + location.pathname, 0.5, { k: 'post', code: m[3], user: str(m[1]), pk: '', co: [], c: str(img.alt).slice(0, 1500), t: 0,
+        r: m[2] === 'reel', n: 1, m: [], th: img.currentSrc || img.src });
+    });
+  }
+  function codeOf(pk) {
+    var abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_', n = BigInt(pk), s = '';
+    while (n > 0) { s = abc[Number(n % BigInt(64))] + s; n = n / BigInt(64); }
+    return s;
+  }
   function api(path) {
     var csrf = (/csrftoken=([^;]+)/.exec(document.cookie) || [])[1] || '';
     window.fetch('/api/v1/' + path, { credentials: 'include', headers: { 'X-IG-App-ID': '936619743392459', 'X-ASBD-ID': '359341',
@@ -119,6 +137,7 @@
   window.__ig = {
     take: function () {
       embedded();
+      visible();
       var r = out;
       out = [];
       return JSON.stringify({ path: location.pathname, ready: document.readyState !== 'loading', limited: limited, records: r });

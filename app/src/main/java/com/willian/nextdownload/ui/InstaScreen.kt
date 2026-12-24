@@ -1,12 +1,15 @@
 package com.willian.nextdownload.ui
 
 import android.annotation.SuppressLint
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -54,6 +57,7 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.willian.nextdownload.BuildConfig
 import com.willian.nextdownload.MainViewModel
 import com.willian.nextdownload.Tab
 import com.willian.nextdownload.data.Prefs
@@ -184,6 +188,7 @@ private fun Organizer(vm: MainViewModel, insta: Insta) {
 
 @Composable
 private fun Header(insta: Insta, posts: List<InstaPost>, highlights: Int) {
+    val context = LocalContext.current
     val folder = insta.folder
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -232,11 +237,19 @@ private fun Header(insta: Insta, posts: List<InstaPost>, highlights: Int) {
         }
         insta.error?.let {
             Text(it, color = MaterialTheme.colorScheme.error)
+            if (insta.needLogin) Button(onClick = { insta.login() }, modifier = Modifier.fillMaxWidth()) { Text("Entrar no Instagram") }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (insta.needLogin) Button(onClick = { insta.login() }, modifier = Modifier.weight(1f)) { Text("Entrar") }
-                else OutlinedButton(onClick = { insta.showPage = true }, modifier = Modifier.weight(1f)) { Text("Ver a página") }
+                OutlinedButton(onClick = { insta.showPage = true }, modifier = Modifier.weight(1f)) { Text("Ver a página") }
                 OutlinedButton(onClick = { insta.back() }, modifier = Modifier.weight(1f)) { Text("Tentar de novo") }
             }
+            TextButton(
+                onClick = {
+                    val clip = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clip.setPrimaryClip(ClipData.newPlainText("Relatório", "Next Download ${BuildConfig.VERSION_NAME}\n" + insta.report))
+                    Toast.makeText(context, "Relatório copiado.", Toast.LENGTH_SHORT).show()
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Copiar relatório") }
         }
         if (posts.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
             Text("${posts.size} na tela · ${insta.selected.size} marcado(s)", Modifier.weight(1f), fontSize = 13.sp, color = muted)

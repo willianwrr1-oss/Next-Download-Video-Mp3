@@ -1,3 +1,4 @@
+1.3.1|2026-12-24|Instagram sem login: mostra as publicações que o site deixa ver; Aviso diz se foi o Instagram que pediu login ou se a página abriu sem entregar as publicações; Depois do login, volta sozinho para a lista; Copiar relatório na tela do Instagram
 1.3.0|2026-12-24|Instagram organizado: Grade, Reels, Destaques e Stories de páginas públicas, com fotos e vídeos juntos; Filtro pela legenda e por tipo, páginas salvas e uma subpasta para cada página; Links do Instagram abrem direto nessa tela; Procura por nome na Biblioteca
 1.2.0|2026-12-24|Escolha quantos arquivos baixar ao mesmo tempo, de 1 a 5, no Menu ou na Fila; A notificação mostra quantos estão baixando e quantos faltam
 1.1.2|2026-12-24|Correção do erro "Prefix string too short" ao baixar vídeos achados dentro da página; Endereço novo do repositório no Update; Mostra só as qualidades que o vídeo tem; Arquivos sem extensão são salvos como MP4; Barra de progresso vai até o fim

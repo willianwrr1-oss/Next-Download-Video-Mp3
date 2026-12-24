@@ -20,8 +20,10 @@ data class InstaPost(
     /** Quantas fotos e vídeos o post tem; pode ser mais do que já foi carregado. */
     val count: Int,
     val media: List<InstaMedia>,
+    /** Miniatura vista na tela, enquanto a foto ou o vídeo de verdade não foi carregado. */
+    val cover: String = "",
 ) {
-    val thumb: String get() = media.firstOrNull()?.thumb.orEmpty()
+    val thumb: String get() = media.firstOrNull()?.thumb?.ifEmpty { null } ?: cover
     val hasVideo: Boolean get() = reel || media.any { it.isVideo }
     val hasPhoto: Boolean get() = !reel && (media.any { !it.isVideo } || media.isEmpty())
     val complete: Boolean get() = media.size >= count && media.all { !it.isVideo || !it.video.isNullOrEmpty() }
@@ -86,6 +88,7 @@ private fun readPost(o: JSONObject) = InstaPost(
     media = o.optJSONArray("m").list { m ->
         InstaMedia(m.optString("i"), m.optString("u"), m.optString("t").ifEmpty { m.optString("u") }, m.optString("v").ifEmpty { null }, m.optBoolean("s"), m.optInt("d"))
     },
+    cover = o.optString("th"),
 )
 
 fun readBatch(json: String): InstaBatch {
@@ -108,7 +111,7 @@ fun InstaPost.plus(o: InstaPost): InstaPost {
     fun weight(p: InstaPost) = p.media.size * 2 + p.media.count { !it.video.isNullOrEmpty() }
     return copy(
         user = user.ifEmpty { o.user }, caption = caption.ifEmpty { o.caption }, time = maxOf(time, o.time), reel = reel || o.reel,
-        count = maxOf(count, o.count), media = if (weight(o) >= weight(this)) o.media else media,
+        count = maxOf(count, o.count), media = if (weight(o) >= weight(this)) o.media else media, cover = cover.ifEmpty { o.cover },
     )
 }
 
