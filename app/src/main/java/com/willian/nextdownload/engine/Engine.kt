@@ -71,7 +71,8 @@ object Engine {
         item.userAgent?.let { r.addOption("--user-agent", it) }
         if (!item.cookies) return null
         val text = cookieFile(listOfNotNull(item.url, item.referer).associateWith { Http.cookies(it) }) ?: return null
-        val file = File.createTempFile("ck", ".txt", context.cacheDir)
+        // o Android recusa nomes temporários com menos de 3 letras
+        val file = File.createTempFile("cookies", ".txt", context.cacheDir)
         file.writeText(text)
         r.addOption("--cookies", file.absolutePath)
         return file
@@ -156,10 +157,16 @@ object Engine {
         } finally {
             cookies?.delete()
         }
-        return dir.listFiles()
+        val file = dir.listFiles()
             ?.filter { it.isFile && !it.name.endsWith(".part") && !it.name.endsWith(".ytdl") }
             ?.maxByOrNull { it.length() }
             ?: error("O download terminou sem gerar arquivo.")
+        if (file.extension != "unknown_video") return file
+        // endereço sem extensão: decide pelo começo do arquivo
+        val head = file.inputStream().use { input -> ByteArray(4).also { input.read(it) } }
+        val webm = head[0] == 0x1A.toByte() && head[1] == 0x45.toByte()
+        val named = File(dir, file.nameWithoutExtension + if (webm) ".webm" else ".mp4")
+        return if (file.renameTo(named)) named else file
     }
 
     private fun toMap(o: JSONObject): Map<String, Any?> =

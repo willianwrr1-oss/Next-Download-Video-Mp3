@@ -108,8 +108,9 @@ fun formatsOf(root: Map<*, *>): List<FormatInfo> {
             ?: f.num("tbr")?.let { it * 1000 / 8 * duration } ?: 0.0
         FormatInfo(
             height = f.num("height")?.toInt() ?: 0,
-            hasVideo = (f.str("vcodec") ?: "none") != "none",
-            hasAudio = (f.str("acodec") ?: "none") != "none",
+            // sem informação não quer dizer "não tem": o motor escreve "none" quando sabe
+            hasVideo = f.str("vcodec") != "none",
+            hasAudio = f.str("acodec") != "none",
             ext = f.str("ext") ?: "",
             size = size.toLong(),
         )
@@ -128,8 +129,9 @@ fun videoOptions(formats: List<FormatInfo>): List<Option> {
             .maxWithOrNull(compareBy<FormatInfo>({ it.height }, { it.size })) ?: return 0L
         return if (best.size == 0L) 0L else best.size + if (best.hasAudio) 0L else audio
     }
-    val top = formats.filter { it.hasVideo }.maxOfOrNull { it.height } ?: 0
-    val heights = listOf(1080, 720, 480, 360).filter { top == 0 || it <= top }
+    // listas com vários vídeos não trazem as qualidades de cada um: mostra as comuns
+    val heights = if (formats.isEmpty()) listOf(1080, 720, 480, 360)
+    else formats.filter { it.hasVideo && it.height > 0 }.map { it.height }.distinct().sortedDescending().take(8)
     return listOf(Option("best", "Melhor", sizeAt(100000))) + heights.map { Option("$it", "${it}p", sizeAt(it)) }
 }
 
@@ -153,7 +155,11 @@ class Progress {
 
     private val speed = Regex("""\bat\s+([\d.]+\s?[KMG]iB/s)""")
 
-    fun feed(value: Float, eta: Long, line: String) {
+    private val share = Regex("""\[download\]\s+(\d+(?:\.\d+)?)%""")
+
+    fun feed(last: Float, eta: Long, line: String) {
+        // a biblioteca não entende "100%" sem casa decimal e repetiria o valor anterior
+        val value = share.find(line)?.groupValues?.get(1)?.toFloatOrNull() ?: last
         when {
             line.startsWith("[info]") && line.contains("format(s):") ->
                 stages = line.substringAfter("format(s):").trim().split("+").size

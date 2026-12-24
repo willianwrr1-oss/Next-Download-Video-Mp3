@@ -16,7 +16,7 @@ import java.util.Calendar
 data class Release(val name: String, val code: Long, val date: String, val notes: String, val url: String, val size: Long)
 
 object Updater {
-    private const val API = "https://api.github.com/repos/willianwrr1-oss/Next-Video-Mp3/releases/latest"
+    private const val API = "https://api.github.com/repos/willianwrr1-oss/Next-Download-Video-Mp3/releases/latest"
     private const val APK = "NextDownload.apk"
 
     @Volatile

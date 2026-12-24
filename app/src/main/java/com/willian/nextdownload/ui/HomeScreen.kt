@@ -194,7 +194,11 @@ private fun Options(vm: MainViewModel, listing: Listing) {
     val options: List<Option> =
         if (audio) audioOptions(listing.formats, if (single) listing.items.first().duration else 0)
         else videoOptions(listing.formats)
-    val quality = if (audio) vm.audioQuality else vm.videoQuality
+    val wanted = if (audio) vm.audioQuality else vm.videoQuality
+    // qualidade preferida que este vídeo não tem: vale a mais próxima abaixo dela ou, na falta, a melhor
+    val limit = wanted.toIntOrNull() ?: 0
+    val quality = (options.firstOrNull { it.quality == wanted }
+        ?: options.firstOrNull { (it.quality.toIntOrNull() ?: Int.MAX_VALUE) <= limit } ?: options.first()).quality
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             listOf(Triple(Kind.AUDIO, "♪ Música", "MP3 ou M4A"), Triple(Kind.VIDEO, "▶ Vídeo", "MP4")).forEach { (k, name, info) ->

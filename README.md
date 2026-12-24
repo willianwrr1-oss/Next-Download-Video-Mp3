@@ -5,7 +5,7 @@ Motor: yt-dlp, pela biblioteca youtubedl-android 0.18.1 (Python, FFmpeg e QuickJ
 
 ## Publicar pela primeira vez (só pelo site do GitHub)
 1. Extraia o zip no computador.
-2. No repositório `Next-Video-Mp3`, toque em **uploading an existing file** e arraste **o conteúdo** da pasta extraída
+2. No repositório `Next-Download-Video-Mp3`, toque em **uploading an existing file** e arraste **o conteúdo** da pasta extraída
    (`app`, `.github`, `build.gradle.kts`, `settings.gradle.kts`, `gradle.properties`, `README.md`, `.gitignore`). Confirme com **Commit changes**.
 3. Confira se apareceu `.github/workflows/build-apk.yml`. Pastas com ponto às vezes não sobem: use **Add file > Create new file**,
    digite esse caminho como nome e cole o conteúdo do arquivo.
