@@ -1,0 +1,1 @@
+1.0.0|2026-12-24|Primeira versão Android: verificar link, escolher e baixar vídeo (MP4) ou música (MP3/M4A); fila em segundo plano; biblioteca; Update pelo GitHub.
