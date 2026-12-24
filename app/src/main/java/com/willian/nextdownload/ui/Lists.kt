@@ -16,11 +16,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -29,15 +33,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.willian.nextdownload.data.Entry
 import com.willian.nextdownload.data.History
+import com.willian.nextdownload.data.Prefs
 import com.willian.nextdownload.download.Queue
 import com.willian.nextdownload.download.Status
+import com.willian.nextdownload.engine.matches
 
 @Composable
 fun QueueScreen() {
     val jobs by Queue.jobs.collectAsState()
     val context = LocalContext.current
+    var choosing by remember { mutableStateOf(false) }
+    if (choosing) ParallelChoice { choosing = false }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { Text("Fila de downloads", fontSize = 22.sp, fontWeight = FontWeight.Bold) }
+        item { Line("Downloads ao mesmo tempo", parallelName(Prefs.parallel)) { choosing = true } }
         if (jobs.isEmpty()) item { Text("Nada na fila.") } else item {
             val active = jobs.filter { it.status != Status.CANCELED }
             val total = if (active.isEmpty()) 0f else
@@ -92,10 +101,18 @@ private fun share(context: Context, e: Entry) = send(
 @Composable
 fun LibraryScreen() {
     val context = LocalContext.current
-    val list = History.all()
+    var search by remember { mutableStateOf("") }
+    val all = History.all()
+    val list = all.filter { matches(it.title, search) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { Text("Biblioteca", fontSize = 22.sp, fontWeight = FontWeight.Bold) }
-        if (list.isEmpty()) item { Text("Os arquivos baixados aparecem aqui.") }
+        if (all.isEmpty()) item { Text("Os arquivos baixados aparecem aqui.") } else item {
+            OutlinedTextField(
+                value = search, onValueChange = { search = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                placeholder = { Text("Procurar pelo nome") },
+            )
+        }
+        if (all.isNotEmpty() && list.isEmpty()) item { Text("Nada com esse nome.") }
         items(list) { e ->
             Panel(Modifier.fillMaxWidth().clickable { open(context, e) }) {
                 Column(Modifier.padding(14.dp)) {

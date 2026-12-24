@@ -45,7 +45,7 @@ object MediaSaver {
         else -> "Pictures/$FOLDER"
     }
 
-    fun save(context: Context, file: File, kind: Kind): Uri {
+    fun save(context: Context, file: File, kind: Kind, folder: String = ""): Uri {
         val mime = mimeOf(file, kind)
         val resolver = context.contentResolver
         val photo = kind == Kind.PHOTO
@@ -53,7 +53,13 @@ object MediaSaver {
         if (dest == "custom") {
             val tree = DocumentFile.fromTreeUri(context, Uri.parse(if (photo) Prefs.photoTree else Prefs.treeUri))
             check(tree != null && tree.canWrite()) { "Sem acesso à pasta escolhida. Escolha a pasta de novo." }
-            val doc = tree.createFile(mime, file.name) ?: error("Não consegui criar o arquivo na pasta escolhida.")
+            // cria só as subpastas que ainda não existem
+            val target = synchronized(this) {
+                folder.split('/').filter { it.isNotEmpty() }.fold(tree) { dir, name ->
+                    dir.findFile(name)?.takeIf { it.isDirectory } ?: dir.createDirectory(name) ?: dir
+                }
+            }
+            val doc = target.createFile(mime, file.name) ?: error("Não consegui criar o arquivo na pasta escolhida.")
             resolver.openOutputStream(doc.uri)!!.use { out -> file.inputStream().use { it.copyTo(out) } }
             return doc.uri
         }
@@ -67,7 +73,7 @@ object MediaSaver {
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, file.name)
             put(MediaStore.MediaColumns.MIME_TYPE, mime)
-            put(MediaStore.MediaColumns.RELATIVE_PATH, "$base/$FOLDER")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "$base/$FOLDER" + if (folder.isEmpty()) "" else "/$folder")
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         val uri = resolver.insert(collection, values) ?: error("Não consegui criar o arquivo no aparelho.")

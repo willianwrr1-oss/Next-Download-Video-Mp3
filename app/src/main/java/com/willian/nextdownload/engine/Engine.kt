@@ -147,7 +147,8 @@ object Engine {
         r.addOption("--windows-filenames")
         r.addOption("--no-mtime")
         r.addOption("--newline")
-        r.addOption("--concurrent-fragments", 4)
+        // com vários downloads juntos, menos conexões em cada um para o site não bloquear
+        r.addOption("--concurrent-fragments", if (Prefs.parallel > 2) 2 else 4)
         r.addOption("--retries", 5)
         r.addOption("--fragment-retries", 5)
         r.addOption("--socket-timeout", 30)

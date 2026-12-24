@@ -1,0 +1,302 @@
+package com.willian.nextdownload.ui
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Bitmap
+import android.webkit.CookieManager
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.willian.nextdownload.MainViewModel
+import com.willian.nextdownload.Tab
+import com.willian.nextdownload.data.Prefs
+import com.willian.nextdownload.engine.Insta
+import com.willian.nextdownload.engine.InstaFolder
+import com.willian.nextdownload.engine.InstaPage
+import com.willian.nextdownload.engine.InstaPost
+import com.willian.nextdownload.engine.Only
+import com.willian.nextdownload.engine.Section
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONTokener
+
+@SuppressLint("SetJavaScriptEnabled")
+private class InstaWeb(context: Context, val web: WebView) : InstaPage {
+    private val script = context.assets.open("insta.js").bufferedReader().readText()
+    private val early = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+
+    init {
+        web.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            allowFileAccess = false
+            allowContentAccess = false
+            mediaPlaybackRequiresUserGesture = true
+            setSupportMultipleWindows(true)
+        }
+        CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
+        if (early) WebViewCompat.addDocumentStartJavaScript(web, script, setOf("https://www.instagram.com", "https://*.instagram.com"))
+        web.webViewClient = object : WebViewClient() {
+            // links instagram:// abririam o aplicativo oficial
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = request.url.scheme != "https"
+
+            override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                if (!early && "instagram.com/" in url) view.evaluateJavascript(script, null)
+            }
+        }
+    }
+
+    override fun load(url: String) = web.loadUrl(url)
+
+    override suspend fun eval(script: String): String {
+        val answer = CompletableDeferred<String>()
+        web.evaluateJavascript(script) { answer.complete(it ?: "") }
+        val raw = withTimeoutOrNull(8000) { answer.await() } ?: return ""
+        return runCatching { JSONTokener(raw).nextValue() as? String }.getOrNull().orEmpty()
+    }
+}
+
+private fun pages(): List<String> = Prefs.instaPages.split('\n').filter { it.isNotBlank() }
+
+private fun toggleSaved(user: String) {
+    val list = pages()
+    Prefs.instaPages = (if (user in list) list - user else (list + user).sorted()).joinToString("\n")
+}
+
+@Composable
+fun InstaScreen(vm: MainViewModel) {
+    val insta = vm.insta
+    BackHandler {
+        when {
+            insta.showPage -> insta.back()
+            insta.folder != null -> insta.closeFolder()
+            insta.user.isNotEmpty() -> insta.close()
+            else -> vm.tab = Tab.HOME
+        }
+    }
+    Box(Modifier.fillMaxSize().imePadding()) {
+        // a página fica sempre atrás da lista: o Instagram só carrega mais itens quando ela está na tela
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { c -> WebView(c).also { insta.attach(InstaWeb(c, it)) } },
+            update = { it.isFocusable = insta.showPage },
+            onRelease = {
+                insta.detach()
+                it.stopLoading()
+                it.destroy()
+            },
+        )
+        if (insta.showPage) {
+            Column(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text("Entre na sua conta ou siga o que o Instagram pedir. Depois volte para a lista.", fontSize = 13.sp)
+                Button(onClick = { insta.back() }, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text("Pronto, voltar à lista") }
+            }
+        } else {
+            Organizer(vm, insta)
+        }
+    }
+}
+
+@Composable
+private fun Organizer(vm: MainViewModel, insta: Insta) {
+    val folder = insta.folder
+    val posts = insta.visible()
+    val highlights = if (folder == null && insta.section == Section.HIGHLIGHTS) insta.visibleHighlights() else emptyList()
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(3),
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            item(span = { GridItemSpan(maxLineSpan) }) { Header(insta, posts, highlights.size) }
+            items(highlights, key = { it.id }) { f -> HighlightCell(f) { insta.openHighlight(f) } }
+            items(posts, key = { it.code }) { p -> PostCell(insta, p) }
+            val canLoad = folder == null && (insta.section == Section.GRID || insta.section == Section.REELS) && insta.section !in insta.ended
+            if (canLoad && insta.busy == null && (insta.grid.isNotEmpty() || insta.reels.isNotEmpty())) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    OutlinedButton(onClick = { insta.more() }, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text("Carregar mais") }
+                }
+            }
+        }
+        if (insta.selected.isNotEmpty()) Row(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            OutlinedButton(onClick = { insta.selected = emptyMap() }, modifier = Modifier.weight(1f).height(52.dp)) { Text("Desmarcar") }
+            Button(onClick = { insta.download() }, enabled = insta.busy == null, modifier = Modifier.weight(2f).height(52.dp)) {
+                Text("Baixar ${insta.selected.values.sumOf { it.count }} arquivo(s)", fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Header(insta: Insta, posts: List<InstaPost>, highlights: Int) {
+    val folder = insta.folder
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Instagram", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = insta.text, onValueChange = { insta.text = it }, modifier = Modifier.weight(1f), singleLine = true,
+                placeholder = { Text("@pagina ou link") },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                keyboardActions = KeyboardActions(onGo = { insta.open(insta.text) }),
+            )
+            Button(onClick = { insta.open(insta.text) }) { Text("Abrir") }
+        }
+        if (insta.user.isEmpty() && folder == null) {
+            val saved = pages()
+            if (saved.isNotEmpty()) Text("Páginas salvas", fontWeight = FontWeight.Bold)
+            saved.forEach { name -> Line("@$name", "Abrir") { insta.openProfile(name) } }
+            Text("Digite o nome de uma página pública para ver a Grade, os Reels, os Destaques e os Stories separados.", color = muted)
+            OutlinedButton(onClick = { insta.login() }, modifier = Modifier.fillMaxWidth()) { Text("Entrar no Instagram") }
+        } else if (folder == null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("@${insta.user}", Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                TextButton(onClick = { toggleSaved(insta.user) }) { Text(if (insta.user in pages()) "★ Salva" else "☆ Salvar página") }
+                TextButton(onClick = { insta.close() }) { Text("Trocar") }
+            }
+            Pills(Section.entries.map { it.label }, insta.section.ordinal) { insta.choose(Section.entries[it]) }
+            if (insta.section != Section.STORIES) OutlinedTextField(
+                value = insta.filter, onValueChange = { insta.filter = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                placeholder = { Text(if (insta.section == Section.HIGHLIGHTS) "Procurar destaque pelo nome" else "Procurar na legenda (ex.: bolo cenoura)") },
+            )
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { insta.closeFolder() }) { Text("‹ Voltar") }
+                Text(folder.title, Modifier.weight(1f), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (folder != null || (insta.user.isNotEmpty() && insta.section != Section.HIGHLIGHTS && insta.section != Section.REELS)) {
+            Pills(Only.entries.map { it.label }, insta.only.ordinal) { insta.only = Only.entries[it] }
+        }
+        insta.busy?.let {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(it, Modifier.weight(1f), color = muted)
+                TextButton(onClick = { insta.cancel() }) { Text("Parar") }
+            }
+        }
+        insta.error?.let {
+            Text(it, color = MaterialTheme.colorScheme.error)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (insta.needLogin) Button(onClick = { insta.login() }, modifier = Modifier.weight(1f)) { Text("Entrar") }
+                else OutlinedButton(onClick = { insta.showPage = true }, modifier = Modifier.weight(1f)) { Text("Ver a página") }
+                OutlinedButton(onClick = { insta.back() }, modifier = Modifier.weight(1f)) { Text("Tentar de novo") }
+            }
+        }
+        if (posts.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("${posts.size} na tela · ${insta.selected.size} marcado(s)", Modifier.weight(1f), fontSize = 13.sp, color = muted)
+            TextButton(onClick = { insta.selected = insta.selected + posts.associateBy { it.code } }) { Text("Marcar todos") }
+        } else if (insta.busy == null && insta.error == null && insta.user.isNotEmpty() && highlights == 0) {
+            Text("Nada para mostrar com esse filtro. Só procura no que já foi carregado.", color = muted)
+        }
+    }
+}
+
+@Composable
+private fun Pills(names: List<String>, current: Int, onPick: (Int) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        names.forEachIndexed { i, name ->
+            val m = Modifier.weight(1f).height(44.dp)
+            val content: @Composable () -> Unit = { Text(name, fontSize = 13.sp, maxLines = 1, softWrap = false) }
+            if (i == current) Button(onClick = { onPick(i) }, modifier = m, contentPadding = PaddingValues(2.dp)) { content() }
+            else OutlinedButton(onClick = { onPick(i) }, modifier = m, contentPadding = PaddingValues(2.dp)) { content() }
+        }
+    }
+}
+
+@Composable
+private fun Picture(url: String, modifier: Modifier) {
+    val context = LocalContext.current
+    val request = remember(url, context) {
+        ImageRequest.Builder(context).data(url).addHeader("Referer", "https://www.instagram.com/").crossfade(true).build()
+    }
+    AsyncImage(model = request, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier)
+}
+
+@Composable
+private fun PostCell(insta: Insta, p: InstaPost) {
+    val checked = p.code in insta.selected
+    val several = p.count > 1
+    Box(
+        Modifier.aspectRatio(0.8f).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.outlineVariant)
+            .clickable { if (several) insta.openCarousel(p) else insta.toggle(p) },
+    ) {
+        Picture(p.thumb, Modifier.fillMaxSize())
+        if (checked) Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)))
+        val tag = if (several) "${p.count} itens" else if (p.hasVideo) "▶ " + duration(p.media.firstOrNull()?.duration ?: 0) else ""
+        if (tag.isNotEmpty()) Text(
+            tag, color = Color.White, fontSize = 11.sp,
+            modifier = Modifier.align(Alignment.TopStart).background(Color(0x99000000)).padding(horizontal = 6.dp, vertical = 2.dp),
+        )
+        Checkbox(checked = checked, onCheckedChange = { insta.toggle(p) }, modifier = Modifier.align(Alignment.TopEnd))
+        if (p.caption.isNotBlank()) Text(
+            p.caption.lineSequence().first { it.isNotBlank() }, color = Color.White, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color(0x99000000)).padding(horizontal = 6.dp, vertical = 3.dp),
+        )
+    }
+}
+
+@Composable
+private fun HighlightCell(f: InstaFolder, onClick: () -> Unit) {
+    Column(Modifier.clickable { onClick() }.padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(60.dp)).background(MaterialTheme.colorScheme.outlineVariant)) {
+            Picture(f.cover, Modifier.fillMaxSize())
+        }
+        Text(f.title, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}

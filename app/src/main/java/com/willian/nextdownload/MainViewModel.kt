@@ -14,12 +14,15 @@ import com.willian.nextdownload.download.Queue
 import com.willian.nextdownload.engine.Engine
 import com.willian.nextdownload.engine.Finder
 import com.willian.nextdownload.engine.Found
+import com.willian.nextdownload.engine.Http
+import com.willian.nextdownload.engine.Insta
 import com.willian.nextdownload.engine.Kind
 import com.willian.nextdownload.engine.Listing
 import com.willian.nextdownload.engine.Photo
 import com.willian.nextdownload.engine.VideoItem
 import com.willian.nextdownload.engine.extractUrl
 import com.willian.nextdownload.engine.friendlyError
+import com.willian.nextdownload.engine.parseInsta
 import com.willian.nextdownload.engine.photoKey
 import com.willian.nextdownload.engine.safeName
 import com.willian.nextdownload.update.Release
@@ -37,6 +40,7 @@ object Tab {
     const val UPDATE = 4
     const val PHOTOS = 5
     const val BROWSER = 6
+    const val INSTA = 7
 }
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -67,6 +71,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var browserUrl by mutableStateOf("")
     var browserFrom = Tab.HOME
 
+    val insta = Insta(
+        scope = viewModelScope,
+        loggedIn = { "sessionid=" in Http.cookies("https://www.instagram.com/").orEmpty() },
+        enqueue = { list ->
+            Queue.add(getApplication(), list.map { (item, kind) -> Job(item, kind, if (kind == Kind.VIDEO) "best" else "") })
+            tab = Tab.QUEUE
+        },
+    )
+
     private var generation = 0
     private var analysis: kotlinx.coroutines.Job? = null
     private var photoSearch: kotlinx.coroutines.Job? = null
@@ -91,9 +104,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             error = "Não achei um link nesse texto."
             return
         }
+        if (toInsta(url)) return
         start(url) { pid, status ->
             Finder.videos(getApplication(), url, pid, status)
         }
+    }
+
+    /** Links do Instagram têm uma tela própria, que separa fotos, vídeos e destaques. */
+    private fun toInsta(url: String): Boolean {
+        if (parseInsta(url) == null) return false
+        tab = Tab.INSTA
+        insta.open(url)
+        return true
     }
 
     private fun start(url: String, search: suspend (String, (String) -> Unit) -> Listing) {
@@ -121,7 +143,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         tab = Tab.BROWSER
     }
 
-    fun videosFrom(found: Found) = start(found.url) { pid, status -> Finder.fromBrowser(getApplication(), found, pid, status) }
+    fun videosFrom(found: Found) {
+        if (!toInsta(found.url)) start(found.url) { pid, status -> Finder.fromBrowser(getApplication(), found, pid, status) }
+    }
 
     fun findPhotos(text: String = photoLink) {
         val url = extractUrl(text)
@@ -130,6 +154,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             photoError = "Não achei um link nesse texto."
             return
         }
+        if (toInsta(url)) return
         resetPhotos()
         photoLink = url
         photoBusy = "Preparando…"
@@ -145,6 +170,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun photosFrom(found: Found) {
+        if (toInsta(found.url)) return
         resetPhotos()
         photoLink = found.url
         photos = found
@@ -182,6 +208,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         CookieManager.getInstance().removeAllCookies(null)
         CookieManager.getInstance().flush()
         WebStorage.getInstance().deleteAllData()
+        insta.close()
         message = "Sessões e dados do navegador apagados."
     }
 

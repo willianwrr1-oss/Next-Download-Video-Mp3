@@ -126,6 +126,11 @@ fun HomeScreen(vm: MainViewModel) {
                     modifier = Modifier.padding(top = 24.dp),
                 )
             }
+            if (vm.busy == null) item {
+                OutlinedButton(onClick = { vm.tab = Tab.INSTA }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Instagram: grade, reels e destaques")
+                }
+            }
         } else {
             val single = listing.items.size == 1
             if (single) item { Stage(listing) } else {

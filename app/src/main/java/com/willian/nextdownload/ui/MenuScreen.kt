@@ -36,6 +36,7 @@ import com.willian.nextdownload.MainViewModel
 import com.willian.nextdownload.Tab
 import com.willian.nextdownload.data.Prefs
 import com.willian.nextdownload.download.MediaSaver
+import com.willian.nextdownload.download.Queue
 import com.willian.nextdownload.engine.Engine
 import com.willian.nextdownload.engine.Kind
 
@@ -79,6 +80,18 @@ private val audios = listOf("320" to "MP3 320 kbps", "192" to "MP3 192 kbps", "1
 
 private fun name(list: List<Pair<String, String>>, id: String) = list.firstOrNull { it.first == id }?.second ?: id
 
+fun parallelName(n: Int) = if (n <= 1) "Um por vez" else "$n por vez"
+
+/** Usada no Menu e na Fila. */
+@Composable
+fun ParallelChoice(onClose: () -> Unit) {
+    val context = LocalContext.current
+    Choice("Downloads ao mesmo tempo", (1..5).map { "$it" to parallelName(it) }, "${Prefs.parallel}", onClose) {
+        Prefs.parallel = it.toInt()
+        Queue.wake(context)
+    }
+}
+
 @Composable
 fun MenuScreen(vm: MainViewModel) {
     val context = LocalContext.current
@@ -95,12 +108,14 @@ fun MenuScreen(vm: MainViewModel) {
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text("Menu", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Line("Instagram organizado", "Grade, reels, destaques") { vm.tab = Tab.INSTA }
         Line("Pasta de vídeos e músicas", MediaSaver.describe()) { dialog = "dest" }
         Line("Pasta das fotos", MediaSaver.describePhotos()) { dialog = "photos" }
         Line("Formato padrão", if (Prefs.kind == "AUDIO") "Música" else "Vídeo") { dialog = "kind" }
         Line("Qualidade padrão do vídeo", name(videos, Prefs.videoQuality)) { dialog = "video" }
         Line("Qualidade padrão da música", name(audios, Prefs.audioQuality)) { dialog = "audio" }
         Line("Aparência", name(themes, Prefs.theme)) { dialog = "theme" }
+        Line("Downloads ao mesmo tempo", parallelName(Prefs.parallel)) { dialog = "parallel" }
         Line("Somente no Wi-Fi", if (Prefs.wifiOnly) "Ligado" else "Desligado") { Prefs.wifiOnly = !Prefs.wifiOnly }
         Line("Notificações", "Ajustes do Android") {
             context.startActivity(
@@ -127,6 +142,7 @@ fun MenuScreen(vm: MainViewModel) {
         }
         "video" -> Choice("Qualidade do vídeo", videos, Prefs.videoQuality, close) { Prefs.videoQuality = it; vm.videoQuality = it }
         "audio" -> Choice("Qualidade da música", audios, Prefs.audioQuality, close) { Prefs.audioQuality = it; vm.audioQuality = it }
+        "parallel" -> ParallelChoice(close)
         "theme" -> Choice("Aparência", themes, Prefs.theme, close) { Prefs.theme = it }
         "help" -> AlertDialog(
             onDismissRequest = close,
@@ -138,6 +154,8 @@ fun MenuScreen(vm: MainViewModel) {
                         "2. Escolha Música ou Vídeo e a qualidade.\n" +
                         "3. Toque em Baixar e acompanhe na aba Fila.\n\n" +
                         "Fotos: cole o link na aba Fotos, marque as que quiser e escolha onde salvar.\n\n" +
+                        "Instagram: abra Instagram organizado, digite o nome da página e entre na sua conta uma vez. " +
+                        "Os arquivos vão para uma subpasta com o nome da página.\n\n" +
                         "Se o vídeo não for encontrado, use \"Abrir no navegador do app\" e dê play nele. " +
                         "Vídeos com proteção contra cópia (DRM), como os da Netflix, não podem ser baixados.\n\n" +
                         "Se um site parar de funcionar, use \"Atualizar motor agora\".\n\n" +

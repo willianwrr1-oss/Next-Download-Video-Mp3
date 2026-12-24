@@ -64,6 +64,7 @@ fun Root(vm: MainViewModel, animate: Boolean) {
                         Tab.QUEUE -> QueueScreen()
                         Tab.LIBRARY -> LibraryScreen()
                         Tab.MENU -> MenuScreen(vm)
+                        Tab.INSTA -> InstaScreen(vm)
                         Tab.BROWSER -> BrowserScreen(vm)
                         else -> UpdateScreen(vm)
                     }

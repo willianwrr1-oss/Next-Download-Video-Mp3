@@ -18,6 +18,8 @@ data class VideoItem(
     val cookies: Boolean = false,
     /** Usar [title] como nome do arquivo, porque o endereço direto não traz um nome útil. */
     val named: Boolean = false,
+    /** Subpasta dentro do destino, como "Instagram/pagina". */
+    val folder: String = "",
 )
 
 data class FormatInfo(val height: Int, val hasVideo: Boolean, val hasAudio: Boolean, val ext: String, val size: Long)
@@ -185,6 +187,8 @@ fun friendlyError(raw: String?): String {
     val t = raw.orEmpty()
     val low = t.lowercase()
     return when {
+        "no video in this post" in low || "no video formats found" in low ->
+            "Esse link não tem vídeo, só fotos. Use a aba Fotos."
         "drm" in low -> "Esse vídeo tem proteção contra cópia (DRM) e não pode ser baixado."
         "login required" in low || "log in" in low || "only available for registered users" in low ||
             "account cookies" in low || "empty media response" in low ->

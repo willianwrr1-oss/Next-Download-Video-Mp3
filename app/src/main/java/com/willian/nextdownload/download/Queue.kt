@@ -37,6 +37,13 @@ object Queue {
         ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java))
     }
 
+    /** Depois de aumentar o limite: preenche as vagas novas sem esperar um download terminar. */
+    fun wake(context: Context) {
+        if (jobs.value.any { it.status == Status.QUEUED }) {
+            ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java))
+        }
+    }
+
     fun change(id: String, block: (Job) -> Job) = jobs.update { l -> l.map { if (it.id == id) block(it) else it } }
 
     fun find(id: String) = jobs.value.firstOrNull { it.id == id }

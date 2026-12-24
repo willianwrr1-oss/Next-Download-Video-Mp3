@@ -47,6 +47,11 @@ object Prefs {
     var kind by Saved("AUDIO")
     var videoQuality by Saved("best")
     var audioQuality by Saved("192")
+    /** Páginas do Instagram salvas, uma por linha. */
+    var instaPages by Saved("")
+
+    /** Downloads ao mesmo tempo, de 1 a 5. */
+    var parallel by Saved(1)
     var wifiOnly by Saved(false)
     var autoEngine by Saved(true)
     var engineChecked by Saved(0L)
