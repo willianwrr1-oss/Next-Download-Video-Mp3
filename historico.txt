@@ -1,3 +1,0 @@
-1.1.1|2026-12-24|Vídeos com endereço sem extensão agora são reconhecidos pelo conteúdo; Mostra todos os vídeos que a página carrega, inclusive em players embutidos; Bloqueio de janelas de propaganda no navegador do app; Botão Copiar relatório do erro
-1.1.0|2026-12-24|Identificação de vídeo reforçada: se o motor não reconhece o site, o app lê e abre a página para achar o vídeo; Navegador do app para capturar o vídeo ao dar play; Menu Fotos: lista as fotos de um link para selecionar e salvar na pasta escolhida; Cancelar durante a verificação
-1.0.0|2026-12-24|Primeira versão Android: verificar link, escolher e baixar vídeo (MP4) ou música (MP3/M4A); fila em segundo plano; biblioteca; Update pelo GitHub.
