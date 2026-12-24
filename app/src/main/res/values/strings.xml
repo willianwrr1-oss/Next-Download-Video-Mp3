@@ -2,4 +2,5 @@
 <resources>
     <string name="app_name">Next Download - Vídeo e MP3</string>
     <string name="short_name">Next Download</string>
+    <string name="share_photos">Next Download · Fotos</string>
 </resources>

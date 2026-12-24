@@ -1,6 +1,6 @@
 # Next Download - Vídeo e MP3
 
-App Android (10 ou superior, aparelhos 64 bits) que recebe um link, lista os vídeos e baixa em MP4, MP3 ou M4A.
+App Android (10 ou superior, aparelhos 64 bits) que recebe um link, lista os vídeos ou as fotos e baixa em MP4, MP3, M4A ou na imagem original.
 Motor: yt-dlp, pela biblioteca youtubedl-android 0.18.1 (Python, FFmpeg e QuickJS embutidos).
 
 ## Publicar pela primeira vez (só pelo site do GitHub)

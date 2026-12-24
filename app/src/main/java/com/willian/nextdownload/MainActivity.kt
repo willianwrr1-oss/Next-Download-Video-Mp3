@@ -37,6 +37,6 @@ class MainActivity : ComponentActivity() {
     private fun receive(intent: Intent?) {
         if (intent?.action != Intent.ACTION_SEND) return
         val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
-        vm.analyze(text)
+        if (intent.component?.className?.endsWith("SharePhotos") == true) vm.findPhotos(text) else vm.analyze(text)
     }
 }

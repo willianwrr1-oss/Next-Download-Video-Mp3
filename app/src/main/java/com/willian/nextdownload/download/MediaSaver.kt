@@ -15,6 +15,13 @@ object MediaSaver {
     const val FOLDER = "Next Download"
 
     fun mimeOf(file: File, kind: Kind): String = when (file.extension.lowercase()) {
+        "jpg", "jpeg" -> "image/jpeg"
+        "png" -> "image/png"
+        "gif" -> "image/gif"
+        "webp" -> "image/webp"
+        "avif" -> "image/avif"
+        "heic" -> "image/heic"
+        "bmp" -> "image/bmp"
         "mp3" -> "audio/mpeg"
         "m4a" -> "audio/mp4"
         "mp4" -> "video/mp4"
@@ -23,25 +30,37 @@ object MediaSaver {
             ?: if (kind == Kind.AUDIO) "audio/mpeg" else "video/mp4"
     }
 
+    private fun folderName(tree: String): String =
+        Uri.parse(tree).lastPathSegment?.substringAfter(':')?.ifBlank { null } ?: "pasta escolhida"
+
     fun describe(): String = when (Prefs.dest) {
         "downloads" -> "Downloads/$FOLDER"
-        "custom" -> "pasta escolhida"
+        "custom" -> folderName(Prefs.treeUri)
         else -> "Movies e Music"
+    }
+
+    fun describePhotos(): String = when (Prefs.photoDest) {
+        "downloads" -> "Downloads/$FOLDER"
+        "custom" -> folderName(Prefs.photoTree)
+        else -> "Pictures/$FOLDER"
     }
 
     fun save(context: Context, file: File, kind: Kind): Uri {
         val mime = mimeOf(file, kind)
         val resolver = context.contentResolver
-        if (Prefs.dest == "custom") {
-            val tree = DocumentFile.fromTreeUri(context, Uri.parse(Prefs.treeUri))
-            check(tree != null && tree.canWrite()) { "Sem acesso à pasta escolhida. Selecione de novo no Menu." }
+        val photo = kind == Kind.PHOTO
+        val dest = if (photo) Prefs.photoDest else Prefs.dest
+        if (dest == "custom") {
+            val tree = DocumentFile.fromTreeUri(context, Uri.parse(if (photo) Prefs.photoTree else Prefs.treeUri))
+            check(tree != null && tree.canWrite()) { "Sem acesso à pasta escolhida. Escolha a pasta de novo." }
             val doc = tree.createFile(mime, file.name) ?: error("Não consegui criar o arquivo na pasta escolhida.")
             resolver.openOutputStream(doc.uri)!!.use { out -> file.inputStream().use { it.copyTo(out) } }
             return doc.uri
         }
         val (collection, base) = when {
-            Prefs.dest == "downloads" ->
+            dest == "downloads" ->
                 MediaStore.Downloads.EXTERNAL_CONTENT_URI to Environment.DIRECTORY_DOWNLOADS
+            photo -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI to Environment.DIRECTORY_PICTURES
             kind == Kind.AUDIO -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI to Environment.DIRECTORY_MUSIC
             else -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI to Environment.DIRECTORY_MOVIES
         }

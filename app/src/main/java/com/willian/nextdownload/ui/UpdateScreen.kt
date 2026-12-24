@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.willian.nextdownload.BuildConfig
 import com.willian.nextdownload.MainViewModel
+import com.willian.nextdownload.Tab
 import com.willian.nextdownload.data.Prefs
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -72,7 +73,7 @@ fun UpdateScreen(vm: MainViewModel) {
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text("Baixar pelo navegador") }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { vm.tab = 3 }, modifier = Modifier.weight(1f)) { Text("Agora não") }
+                            OutlinedButton(onClick = { vm.tab = Tab.MENU }, modifier = Modifier.weight(1f)) { Text("Agora não") }
                             val ignored = Prefs.updIgnored == r.code
                             OutlinedButton(
                                 onClick = { Prefs.updIgnored = if (ignored) 0L else r.code },

@@ -41,6 +41,9 @@ object Prefs {
     /** media | downloads | custom */
     var dest by Saved("media")
     var treeUri by Saved("")
+    /** Fotos: media | downloads | custom */
+    var photoDest by Saved("media")
+    var photoTree by Saved("")
     var kind by Saved("AUDIO")
     var videoQuality by Saved("best")
     var audioQuality by Saved("192")

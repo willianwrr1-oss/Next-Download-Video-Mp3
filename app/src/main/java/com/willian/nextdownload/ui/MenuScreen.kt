@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.willian.nextdownload.BuildConfig
 import com.willian.nextdownload.MainViewModel
+import com.willian.nextdownload.Tab
 import com.willian.nextdownload.data.Prefs
 import com.willian.nextdownload.download.MediaSaver
 import com.willian.nextdownload.engine.Engine
@@ -50,7 +51,7 @@ fun Line(title: String, value: String = "", onClick: () -> Unit) {
 }
 
 @Composable
-fun Choice(title: String, options: List<Pair<String, String>>, current: String, onClose: () -> Unit, onPick: (String) -> Unit) {
+fun Choice(title: String, options: List<Pair<String, String>>, current: String, onClose: () -> Unit, closeOnPick: Boolean = true, onPick: (String) -> Unit) {
     AlertDialog(
         onDismissRequest = onClose,
         confirmButton = { TextButton(onClick = onClose) { Text("Fechar") } },
@@ -59,7 +60,7 @@ fun Choice(title: String, options: List<Pair<String, String>>, current: String, 
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 options.forEach { (id, name) ->
                     Row(
-                        Modifier.fillMaxWidth().selectable(selected = id == current) { onClose(); onPick(id) }.padding(vertical = 4.dp),
+                        Modifier.fillMaxWidth().selectable(selected = id == current) { if (closeOnPick) onClose(); onPick(id) }.padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         RadioButton(selected = id == current, onClick = null)
@@ -94,7 +95,8 @@ fun MenuScreen(vm: MainViewModel) {
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text("Menu", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Line("Pasta de destino", MediaSaver.describe()) { dialog = "dest" }
+        Line("Pasta de vídeos e músicas", MediaSaver.describe()) { dialog = "dest" }
+        Line("Pasta das fotos", MediaSaver.describePhotos()) { dialog = "photos" }
         Line("Formato padrão", if (Prefs.kind == "AUDIO") "Música" else "Vídeo") { dialog = "kind" }
         Line("Qualidade padrão do vídeo", name(videos, Prefs.videoQuality)) { dialog = "video" }
         Line("Qualidade padrão da música", name(audios, Prefs.audioQuality)) { dialog = "audio" }
@@ -107,8 +109,10 @@ fun MenuScreen(vm: MainViewModel) {
         }
         Line("Atualizar motor agora (yt-dlp)", Engine.version(context)) { vm.updateEngine() }
         Line("Atualizar motor sozinho", if (Prefs.autoEngine) "Ligado" else "Desligado") { Prefs.autoEngine = !Prefs.autoEngine }
+        Line("Navegador do app") { vm.openBrowser(vm.link.ifBlank { "https://www.google.com" }, Tab.MENU) }
+        Line("Apagar dados do navegador", "Sessões e cookies") { vm.clearBrowser() }
         vm.message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-        Line("Update do app", if (vm.release != null) "Nova versão" else BuildConfig.VERSION_NAME) { vm.tab = 4 }
+        Line("Update do app", if (vm.release != null) "Nova versão" else BuildConfig.VERSION_NAME) { vm.tab = Tab.UPDATE }
         Line("Ajuda e uso responsável") { dialog = "help" }
         Line("Sobre") { dialog = "about" }
     }
@@ -116,6 +120,7 @@ fun MenuScreen(vm: MainViewModel) {
         "dest" -> Choice("Pasta de destino", dests, Prefs.dest, close) {
             if (it == "custom") { pickFolder.launch(null) } else { Prefs.dest = it }
         }
+        "photos" -> PhotoFolder(close)
         "kind" -> Choice("Formato padrão", listOf("AUDIO" to "Música", "VIDEO" to "Vídeo"), Prefs.kind, close) {
             Prefs.kind = it
             vm.kind = Kind.valueOf(it)
@@ -132,6 +137,9 @@ fun MenuScreen(vm: MainViewModel) {
                     "1. Copie o link e toque em Colar, ou use Compartilhar no outro app.\n" +
                         "2. Escolha Música ou Vídeo e a qualidade.\n" +
                         "3. Toque em Baixar e acompanhe na aba Fila.\n\n" +
+                        "Fotos: cole o link na aba Fotos, marque as que quiser e escolha onde salvar.\n\n" +
+                        "Se o vídeo não for encontrado, use \"Abrir no navegador do app\" e dê play nele. " +
+                        "Vídeos com proteção contra cópia (DRM), como os da Netflix, não podem ser baixados.\n\n" +
                         "Se um site parar de funcionar, use \"Atualizar motor agora\".\n\n" +
                         "Baixe apenas o que você tem direito de baixar."
                 )
@@ -151,12 +159,12 @@ fun MenuScreen(vm: MainViewModel) {
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Next Download - Vídeo e MP3", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                    Text("Baixa vídeos e músicas a partir de um link.")
+                    Text("Baixa vídeos, músicas e fotos a partir de um link.")
                     Text("Versão: ${BuildConfig.VERSION_NAME}\nÚltima atualização: ${BuildConfig.BUILD_DATE}\nCompatibilidade: Android 10 ou superior")
                     Text("Desenvolvido por Willian R Rocha\nContato: willian.wrr1@gmail.com")
                     Text(
                         "Proteção de dados: o aplicativo não coleta nem envia dados pessoais. A internet é usada para listar e baixar " +
-                            "os links que você informar e para buscar atualizações no GitHub. Suas preferências ficam somente neste aparelho.",
+                            "os links que você informar e para buscar atualizações no GitHub. Suas preferências e as sessões do navegador do app ficam somente neste aparelho.",
                         fontSize = 13.sp,
                     )
                 }

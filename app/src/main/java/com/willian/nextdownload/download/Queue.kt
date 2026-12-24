@@ -22,6 +22,7 @@ data class Job(
     val text: String = "Na fila",
 ) {
     val label: String get() = when {
+        kind == Kind.PHOTO -> "Foto"
         kind == Kind.VIDEO -> "MP4 · " + if (quality == "best") "melhor" else "${quality}p"
         quality == "m4a" -> "M4A"
         else -> "MP3 · $quality kbps"

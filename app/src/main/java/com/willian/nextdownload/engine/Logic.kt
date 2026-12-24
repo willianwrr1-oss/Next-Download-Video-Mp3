@@ -12,6 +12,12 @@ data class VideoItem(
     val thumbnail: String?,
     /** Posição dentro da página, quando o vídeo não tem link próprio. */
     val index: Int? = null,
+    /** Preenchidos quando o endereço foi achado dentro de uma página. */
+    val referer: String? = null,
+    val userAgent: String? = null,
+    val cookies: Boolean = false,
+    /** Usar [title] como nome do arquivo, porque o endereço direto não traz um nome útil. */
+    val named: Boolean = false,
 )
 
 data class FormatInfo(val height: Int, val hasVideo: Boolean, val hasAudio: Boolean, val ext: String, val size: Long)
@@ -22,6 +28,8 @@ data class Listing(
     val truncated: Boolean,
     /** Só preenchido quando o link é de um vídeo único. */
     val formats: List<FormatInfo> = emptyList(),
+    /** Endereços das qualidades, para não listar a mesma mídia duas vezes. */
+    val urls: Set<String> = emptySet(),
 )
 
 private fun Map<*, *>.str(key: String): String? = (this[key] as? String)?.takeIf { it.isNotBlank() }
@@ -46,7 +54,9 @@ fun parseListing(root: Map<*, *>, pageUrl: String): Listing {
             channel = root.str("channel") ?: root.str("uploader") ?: "",
             thumbnail = thumbnailOf(root),
         )
-        return Listing(null, listOf(item), false, formatsOf(root))
+        val urls = (root["formats"] as? List<*>)?.filterIsInstance<Map<*, *>>().orEmpty()
+            .flatMap { listOfNotNull(it.str("url"), it.str("manifest_url")) }.toSet()
+        return Listing(null, listOf(item), false, formatsOf(root), urls)
     }
     val out = ArrayList<VideoItem>()
     val seen = HashSet<String>()
@@ -106,7 +116,7 @@ fun formatsOf(root: Map<*, *>): List<FormatInfo> {
     }
 }
 
-enum class Kind { VIDEO, AUDIO }
+enum class Kind { VIDEO, AUDIO, PHOTO }
 
 /** quality: vídeo = "best"/"1080"/"720"/"480"/"360"; música = "320"/"192"/"128"/"m4a". */
 data class Option(val quality: String, val label: String, val size: Long)
@@ -169,6 +179,13 @@ fun friendlyError(raw: String?): String {
     val t = raw.orEmpty()
     val low = t.lowercase()
     return when {
+        "drm" in low -> "Esse vídeo tem proteção contra cópia (DRM) e não pode ser baixado."
+        "login required" in low || "log in" in low || "only available for registered users" in low ||
+            "account cookies" in low || "empty media response" in low ->
+            "O site só mostra esse conteúdo para quem está conectado. Abra no navegador do app e entre na sua conta."
+        "available in your country" in low || "geo restrict" in low || "geo-restrict" in low ->
+            "Esse vídeo não está liberado para o seu país."
+        "timed out" in low || "timeout" in low -> "O site demorou demais para responder. Tente de novo."
         "unsupported url" in low -> "Não encontrei vídeos baixáveis nesse link (site não suportado)."
         "sign in to confirm" in low -> "O site pediu verificação anti-robô ou login. Tente de novo mais tarde."
         "private video" in low -> "Esse vídeo é privado."
@@ -185,14 +202,20 @@ fun friendlyError(raw: String?): String {
         else -> {
             val lines = t.lines().filter { it.isNotBlank() }
             val last = lines.lastOrNull { it.startsWith("ERROR:") } ?: lines.lastOrNull() ?: "Erro desconhecido."
-            last.removePrefix("ERROR:").trim().replace(Regex("""^\[[^\]]+]\s*([^\s:]+:\s)?"""), "").take(220)
+            last.removePrefix("ERROR:").trim().replace(Regex("""^\[[^\]]+\]\s*([^\s:]+:\s)?"""), "").take(220)
         }
     }
 }
 
+/** Aceita o texto inteiro de um compartilhamento, com o link no meio, e links sem https://. */
 fun extractUrl(text: String): String? {
-    val found = Regex("""https?://\S+""").find(text)?.value
-    if (found != null) return found
-    val t = text.trim()
-    return if (t.isNotEmpty() && ' ' !in t && '\n' !in t && '.' in t) "https://$t" else null
+    val found = Regex("""https?://[^\s<>"']+""", RegexOption.IGNORE_CASE).find(text)?.value
+        ?: Regex("""(?:[\w-]+\.)+[a-zA-Z]{2,}/[^\s<>"']+""").find(text)?.value
+        ?: text.trim().takeIf { Regex("""(?:[\w-]+\.)+[a-zA-Z]{2,}""").matches(it) }
+        ?: return null
+    var url = found.trimEnd('.', ',', ';', ':', '!', '?', '"', '»', '”')
+    if (url.endsWith(")") && '(' !in url) url = url.trimEnd(')')
+    if (!url.contains("://")) url = "https://$url"
+    val scheme = url.substringBefore("://").lowercase()
+    return unwrapUrl(scheme + "://" + url.substringAfter("://"))
 }

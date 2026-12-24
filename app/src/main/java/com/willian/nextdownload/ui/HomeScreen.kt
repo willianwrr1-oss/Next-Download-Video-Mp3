@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.willian.nextdownload.MainViewModel
+import com.willian.nextdownload.Tab
 import com.willian.nextdownload.download.MediaSaver
 import com.willian.nextdownload.engine.Kind
 import com.willian.nextdownload.engine.Listing
@@ -76,7 +77,6 @@ fun Panel(modifier: Modifier = Modifier, selected: Boolean = false, content: @Co
 
 @Composable
 fun HomeScreen(vm: MainViewModel) {
-    val context = LocalContext.current
     val listing = vm.listing
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -85,55 +85,28 @@ fun HomeScreen(vm: MainViewModel) {
     ) {
         item { Text("Next Download", fontSize = 22.sp, fontWeight = FontWeight.Bold) }
         item {
-            Panel(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = vm.link,
-                        onValueChange = { vm.link = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("Cole o link aqui") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = { vm.analyze() }),
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
-                            onClick = {
-                                val clip = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                val text = clip.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
-                                if (text.isNullOrBlank()) { vm.error = "A área de transferência está vazia." }
-                                else { vm.analyze(text) }
-                            },
-                            modifier = Modifier.weight(1f).height(46.dp),
-                            contentPadding = PaddingValues(0.dp),
-                        ) { Text("Colar") }
-                        OutlinedButton(
-                            onClick = { vm.reset() },
-                            modifier = Modifier.weight(1f).height(46.dp),
-                            contentPadding = PaddingValues(0.dp),
-                        ) { Text("Limpar") }
-                        Button(
-                            onClick = { vm.analyze() },
-                            enabled = vm.busy == null,
-                            modifier = Modifier.weight(1.4f).height(46.dp),
-                            contentPadding = PaddingValues(0.dp),
-                        ) { Text("Verificar", fontWeight = FontWeight.Bold) }
-                    }
+            LinkBox(
+                link = vm.link, busy = vm.busy, error = vm.error,
+                onLink = { vm.link = it }, onError = { vm.error = it }, onReset = { vm.reset() }, onSearch = { vm.analyze(it) },
+            )
+        }
+        if (vm.error != null && vm.link.isNotBlank()) item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { vm.openBrowser(vm.link, Tab.HOME) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Abrir no navegador do app")
+                }
+                Text(
+                    "Dê play no vídeo dentro da página e o app captura o endereço dele. Também serve para sites que pedem login.",
+                    fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedButton(onClick = { vm.findPhotos(vm.link) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Procurar fotos nesse link")
                 }
             }
         }
-        vm.busy?.let { text ->
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
-        vm.error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
 
         if (listing == null) {
-            if (vm.busy == null) item {
+            if (vm.busy == null && vm.error == null) item {
                 Text(
                     "Cole um link acima e toque em Verificar. Você também pode usar Compartilhar no YouTube e escolher Next Download.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -238,7 +211,7 @@ private fun Options(vm: MainViewModel, listing: Listing) {
                 repeat(3 - row.size) { Box(Modifier.width(0.dp).weight(1f)) }
             }
         }
-        Panel(Modifier.fillMaxWidth().clickable { vm.tab = 3 }) {
+        Panel(Modifier.fillMaxWidth().clickable { vm.tab = Tab.MENU }) {
             Row(Modifier.padding(14.dp)) {
                 Text("Salvar em ${MediaSaver.describe()}", Modifier.weight(1f))
                 Text("Alterar", color = MaterialTheme.colorScheme.primary)
@@ -252,5 +225,56 @@ private fun Options(vm: MainViewModel, listing: Listing) {
                 fontSize = 16.sp, fontWeight = FontWeight.Bold,
             )
         }
+    }
+}
+
+/** Campo do link com Colar, Limpar e Verificar; usado em Baixar e em Fotos. */
+@Composable
+fun LinkBox(
+    link: String, busy: String?, error: String?,
+    onLink: (String) -> Unit, onError: (String) -> Unit, onReset: () -> Unit, onSearch: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Panel(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = link,
+                    onValueChange = onLink,
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("Cole o link aqui") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { onSearch(link) }),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            val clip = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            val text = clip.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
+                            if (text.isNullOrBlank()) onError("A área de transferência está vazia.") else onSearch(text)
+                        },
+                        modifier = Modifier.weight(1f).height(46.dp),
+                        contentPadding = PaddingValues(0.dp),
+                    ) { Text("Colar") }
+                    OutlinedButton(
+                        onClick = onReset,
+                        modifier = Modifier.weight(1f).height(46.dp),
+                        contentPadding = PaddingValues(0.dp),
+                    ) { Text(if (busy != null) "Cancelar" else "Limpar") }
+                    Button(
+                        onClick = { onSearch(link) },
+                        enabled = busy == null,
+                        modifier = Modifier.weight(1.4f).height(46.dp),
+                        contentPadding = PaddingValues(0.dp),
+                    ) { Text("Verificar", fontWeight = FontWeight.Bold) }
+                }
+            }
+        }
+        if (busy != null) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+            Text(busy, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
     }
 }

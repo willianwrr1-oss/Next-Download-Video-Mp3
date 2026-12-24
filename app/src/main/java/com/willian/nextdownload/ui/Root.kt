@@ -8,6 +8,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -23,6 +24,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.willian.nextdownload.MainViewModel
+import com.willian.nextdownload.Tab
 import com.willian.nextdownload.update.Updater
 
 @Composable
@@ -32,32 +34,37 @@ fun Root(vm: MainViewModel, animate: Boolean) {
         if (splash) {
             Splash { splash = false }
         } else {
-            BackHandler(enabled = vm.tab != 0) { vm.tab = if (vm.tab == 4) 3 else 0 }
+            BackHandler(enabled = vm.tab != Tab.HOME) { vm.tab = if (vm.tab == Tab.UPDATE) Tab.MENU else Tab.HOME }
             val badge = vm.release != null && Updater.hasBadge()
             Scaffold(bottomBar = {
-                NavigationBar {
+                if (vm.tab != Tab.BROWSER) NavigationBar {
                     val tabs = listOf(
-                        "Baixar" to Icons.Filled.Download, "Fila" to Icons.Filled.List,
-                        "Biblioteca" to Icons.Filled.VideoLibrary, "Menu" to Icons.Filled.Menu,
+                        Triple(Tab.HOME, "Baixar", Icons.Filled.Download),
+                        Triple(Tab.PHOTOS, "Fotos", Icons.Filled.PhotoLibrary),
+                        Triple(Tab.QUEUE, "Fila", Icons.Filled.List),
+                        Triple(Tab.LIBRARY, "Biblioteca", Icons.Filled.VideoLibrary),
+                        Triple(Tab.MENU, "Menu", Icons.Filled.Menu),
                     )
-                    tabs.forEachIndexed { i, (name, icon) ->
+                    tabs.forEach { (id, name, icon) ->
                         NavigationBarItem(
-                            selected = vm.tab == i || (i == 3 && vm.tab == 4),
-                            onClick = { vm.tab = i },
+                            selected = vm.tab == id || (id == Tab.MENU && vm.tab == Tab.UPDATE),
+                            onClick = { vm.tab = id },
                             icon = {
-                                BadgedBox(badge = { if (i == 3 && badge) Badge { Text("!") } }) { Icon(icon, null) }
+                                BadgedBox(badge = { if (id == Tab.MENU && badge) Badge { Text("!") } }) { Icon(icon, null) }
                             },
-                            label = { Text(name) },
+                            label = { Text(name, maxLines = 1, softWrap = false) },
                         )
                     }
                 }
             }) { padding ->
                 Box(Modifier.fillMaxSize().padding(padding)) {
                     when (vm.tab) {
-                        0 -> HomeScreen(vm)
-                        1 -> QueueScreen()
-                        2 -> LibraryScreen()
-                        3 -> MenuScreen(vm)
+                        Tab.HOME -> HomeScreen(vm)
+                        Tab.PHOTOS -> PhotosScreen(vm)
+                        Tab.QUEUE -> QueueScreen()
+                        Tab.LIBRARY -> LibraryScreen()
+                        Tab.MENU -> MenuScreen(vm)
+                        Tab.BROWSER -> BrowserScreen(vm)
                         else -> UpdateScreen(vm)
                     }
                 }

@@ -1,1 +1,2 @@
+1.1.0|2026-12-24|Identificação de vídeo reforçada: se o motor não reconhece o site, o app lê e abre a página para achar o vídeo; Navegador do app para capturar o vídeo ao dar play; Menu Fotos: lista as fotos de um link para selecionar e salvar na pasta escolhida; Cancelar durante a verificação
 1.0.0|2026-12-24|Primeira versão Android: verificar link, escolher e baixar vídeo (MP4) ou música (MP3/M4A); fila em segundo plano; biblioteca; Update pelo GitHub.

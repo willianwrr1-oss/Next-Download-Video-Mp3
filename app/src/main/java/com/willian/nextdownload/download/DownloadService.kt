@@ -17,6 +17,8 @@ import com.willian.nextdownload.data.Entry
 import com.willian.nextdownload.data.History
 import com.willian.nextdownload.data.Prefs
 import com.willian.nextdownload.engine.Engine
+import com.willian.nextdownload.engine.Http
+import com.willian.nextdownload.engine.Kind
 import com.willian.nextdownload.engine.Progress
 import com.willian.nextdownload.engine.friendlyError
 import kotlinx.coroutines.CoroutineScope
@@ -68,7 +70,7 @@ class DownloadService : Service() {
         }
         synchronized(this) { if (!working) wakeLock?.takeIf { it.isHeld }?.release() }
         if (done + failed > 0) {
-            val text = if (failed == 0) "$done arquivo(s) salvo(s) em ${MediaSaver.describe()}"
+            val text = if (failed == 0) "$done arquivo(s) salvo(s)"
             else "$done concluído(s), $failed com erro"
             manager().notify(ID_DONE, NotificationCompat.Builder(this, CHANNEL_DONE)
                 .setSmallIcon(R.drawable.ic_notif).setContentTitle("Downloads finalizados").setContentText(text)
@@ -93,7 +95,12 @@ class DownloadService : Service() {
             Queue.change(job.id) { it.copy(status = Status.RUNNING, text = "Iniciando…") }
             val progress = Progress()
             var last = 0L
-            val file = Engine.download(this, job.item, job.kind, job.quality, dir, job.id) { p, eta, line ->
+            val file = if (job.kind == Kind.PHOTO) {
+                manager().notify(ID_PROGRESS, notification(job.item.title, 0))
+                Http.image(job.item, dir, ::running) { p ->
+                    Queue.change(job.id) { if (it.status == Status.RUNNING && it.percent != p) it.copy(percent = p, text = "$p%") else it }
+                }
+            } else Engine.download(this, job.item, job.kind, job.quality, dir, job.id) { p, eta, line ->
                 if (!running()) Engine.cancel(job.id)
                 progress.feed(p, eta, line)
                 val now = System.currentTimeMillis()
