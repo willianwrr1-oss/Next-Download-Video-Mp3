@@ -48,6 +48,41 @@ private fun path(url: String) = url.substringBefore('#').substringBefore('?')
 /** Arquivo ou lista de reprodução que o motor sabe baixar. Pedaços soltos (.ts, .m4s) ficam de fora. */
 fun isMedia(url: String): Boolean = url.startsWith("http") && mediaExt.containsMatchIn(path(url)) && "googlevideo.com" !in url
 
+private val segment = Regex("""\.(ts|m4s|aac|vtt|srt|key|js|css|json|html?|woff2?|jpe?g|png|webp|gif|avif|svg|ico)$""", I)
+
+/** Suspeita pelo pedido do navegador: quem pede um trecho (Range) quase sempre está tocando mídia. */
+fun mayBeMedia(url: String, range: Boolean): Boolean = url.startsWith("http") && "googlevideo.com" !in url &&
+    !segment.containsMatchIn(path(url)) && (range || url.contains("m3u8", true) || url.contains("mpegurl", true) || isMedia(url))
+
+/** Ordem de confiança: lista principal, lista simples, o que está tocando, arquivos pedidos e endereços só citados em textos. */
+fun rankMedia(hooked: List<Pair<String, String>>, playing: List<String>, requested: List<String>, listed: List<String>): List<String> {
+    val rank = LinkedHashMap<String, Int>()
+    fun put(u: String, r: Int) {
+        if (u.startsWith("http") && "googlevideo.com" !in u) rank[u] = minOf(r, rank[u] ?: 9)
+    }
+    hooked.forEach { (u, k) -> put(u, when (k) { "m" -> 0; "l" -> 1; "v" -> 2; else -> 4 }) }
+    playing.forEach { put(it, 2) }
+    requested.forEach { put(it, 3) }
+    listed.filter(::isMedia).forEach { put(it, 4) }
+    rank.keys.filter { it.contains("m3u8", true) || path(it).endsWith(".mpd", true) }.forEach { put(it, 1) }
+    return rank.entries.sortedBy { it.value }.map { it.key }
+}
+
+/** O que o começo do arquivo revela: "list" (HLS/DASH), "file" (vídeo ou áudio) ou null. */
+fun mediaType(type: String, head: ByteArray): String? {
+    val start = String(head, Charsets.ISO_8859_1)
+    fun at(i: Int, s: String) = start.startsWith(s, i)
+    return when {
+        start.trimStart('\u00EF', '\u00BB', '\u00BF', ' ', '\n', '\r').startsWith("#EXTM3U") || "mpegurl" in type || "dash+xml" in type || "<MPD" in start -> "list"
+        at(0, "<!") || at(0, "<html") || at(0, "{") || at(0, "[") -> null
+        at(4, "ftyp") && imageType(head) == null -> "file"
+        at(0, "\u001AEß£") || at(0, "ID3") || at(0, "OggS") || at(0, "FLV") -> "file"
+        type.startsWith("video/mp2t") -> null
+        type.startsWith("video/") || type.startsWith("audio/") -> "file"
+        else -> null
+    }
+}
+
 fun isImage(url: String): Boolean = url.startsWith("http") && imageExt.containsMatchIn(path(url))
 
 fun pageTitle(html: String): String {

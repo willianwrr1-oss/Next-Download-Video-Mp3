@@ -185,6 +185,9 @@ fun friendlyError(raw: String?): String {
             "O site só mostra esse conteúdo para quem está conectado. Abra no navegador do app e entre na sua conta."
         "available in your country" in low || "geo restrict" in low || "geo-restrict" in low ->
             "Esse vídeo não está liberado para o seu país."
+        "has no attribute" in low || "keyerror" in low || "typeerror" in low || "is not subscriptable" in low ||
+            "unable to extract" in low || "please report this issue" in low ->
+            "O motor não conseguiu ler esse site e nenhum vídeo foi achado na página. Tente abrir no navegador do app e dar play."
         "timed out" in low || "timeout" in low -> "O site demorou demais para responder. Tente de novo."
         "unsupported url" in low -> "Não encontrei vídeos baixáveis nesse link (site não suportado)."
         "sign in to confirm" in low -> "O site pediu verificação anti-robô ou login. Tente de novo mais tarde."

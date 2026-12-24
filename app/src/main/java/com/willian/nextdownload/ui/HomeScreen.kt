@@ -1,7 +1,9 @@
 package com.willian.nextdownload.ui
 
+import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -45,9 +47,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.willian.nextdownload.BuildConfig
 import com.willian.nextdownload.MainViewModel
 import com.willian.nextdownload.Tab
 import com.willian.nextdownload.download.MediaSaver
+import com.willian.nextdownload.engine.Finder
 import com.willian.nextdownload.engine.Kind
 import com.willian.nextdownload.engine.Listing
 import com.willian.nextdownload.engine.Option
@@ -77,6 +81,7 @@ fun Panel(modifier: Modifier = Modifier, selected: Boolean = false, content: @Co
 
 @Composable
 fun HomeScreen(vm: MainViewModel) {
+    val context = LocalContext.current
     val listing = vm.listing
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -102,6 +107,14 @@ fun HomeScreen(vm: MainViewModel) {
                 OutlinedButton(onClick = { vm.findPhotos(vm.link) }, modifier = Modifier.fillMaxWidth()) {
                     Text("Procurar fotos nesse link")
                 }
+                TextButton(
+                    onClick = {
+                        val clip = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clip.setPrimaryClip(ClipData.newPlainText("Relatório", "Next Download ${BuildConfig.VERSION_NAME}\n" + Finder.report))
+                        Toast.makeText(context, "Relatório copiado.", Toast.LENGTH_SHORT).show()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Copiar relatório do erro") }
             }
         }
 
@@ -122,7 +135,7 @@ fun HomeScreen(vm: MainViewModel) {
                             "${listing.items.size} vídeos encontrados" + (listing.title?.let { " · $it" } ?: ""),
                             fontWeight = FontWeight.Bold,
                         )
-                        if (listing.truncated) Text("A lista foi limitada a 500 itens.", color = MaterialTheme.colorScheme.error)
+                        if (listing.truncated) Text("A lista é grande demais: mostrando os primeiros itens.", color = MaterialTheme.colorScheme.error)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("${vm.selected.size} de ${listing.items.size} selecionados", Modifier.weight(1f), fontSize = 13.sp)
                             TextButton(onClick = { vm.selected = listing.items.indices.toSet() }) { Text("Marcar todos") }

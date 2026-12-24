@@ -46,7 +46,7 @@ object Http {
         val out = java.io.ByteArrayOutputStream()
         val buffer = ByteArray(32 * 1024)
         while (out.size() < limit) {
-            val n = read(buffer)
+            val n = read(buffer, 0, minOf(buffer.size, limit - out.size()))
             if (n < 0) break
             out.write(buffer, 0, n)
         }
@@ -61,6 +61,14 @@ object Http {
             val bytes = c.inputStream.use { it.readLimited(8 * 1024 * 1024) }
             Page(final, type, String(bytes, runCatching { charset(charset ?: "utf-8") }.getOrDefault(Charsets.UTF_8)))
         }
+    }
+
+    class Probe(val kind: String?, val type: String, val size: Long)
+
+    /** Lê só o começo do endereço para saber se é mesmo vídeo. */
+    fun probe(url: String, referer: String?, agent: String?): Probe = open(url, referer, agent) { c, _ ->
+        val type = c.contentType.orEmpty().lowercase()
+        Probe(mediaType(type, c.inputStream.readLimited(1024)), type, c.contentLengthLong)
     }
 
     /** Baixa uma foto e dá a extensão certa, conferindo se o conteúdo é mesmo uma imagem. */

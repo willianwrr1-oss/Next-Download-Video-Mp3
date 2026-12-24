@@ -1,7 +1,7 @@
 (function () {
   var IMG = /\.(jpe?g|png|webp|gif|avif|heic|bmp)(\?|#|$|:)/i;
   var MEDIA = /\.(m3u8|mpd|mp4|m4v|webm|mov|mkv|mp3|m4a|ogg|flv)(\?|#|$)/i;
-  var photos = {}, media = {};
+  var photos = {}, media = {}, playing = {};
   function abs(u, doc) {
     try {
       var r = new URL(String(u).trim(), doc.baseURI).href;
@@ -50,6 +50,8 @@
         photo(pick || src, src, pw, ph, doc);
       } else if (tag === 'VIDEO' || tag === 'AUDIO') {
         video(el.currentSrc || el.src, doc);
+        var now = abs(el.currentSrc || el.src || 'x:', doc);
+        if (now) playing[now] = 1;
         el.querySelectorAll('source').forEach(function (s) { video(s.src, doc); });
         if (el.poster) photo(el.poster, null, el.videoWidth || 0, el.videoHeight || 0, doc);
       } else if (tag === 'A' && IMG.test(el.href || '') && !el.querySelector('img')) {
@@ -72,10 +74,17 @@
   try {
     performance.getEntriesByType('resource').forEach(function (r) { if (MEDIA.test(r.name)) video(r.name, document); });
   } catch (e) {}
+  document.querySelectorAll('script:not([src])').forEach(function (s) {
+    var t = s.textContent.replace(/\\\//g, '/').replace(/\\u0026/gi, '&'), n = 0, m;
+    var re = /(?:https?:)?\/\/[^\s"'<>\\()]+?\.(?:m3u8|mpd|mp4|webm)(?:\?[^\s"'<>\\()]*)?(?=["'<>\s\\()]|$)/gi;
+    while ((m = re.exec(t)) && n++ < 40) video(m[0], document);
+  });
   return JSON.stringify({
     title: meta('og:title') || document.title || '',
     image: meta('og:image') || '',
     photos: Object.keys(photos).map(function (k) { return photos[k]; }),
-    media: Object.keys(media)
+    media: Object.keys(media),
+    playing: Object.keys(playing),
+    hooked: window.__nd || []
   });
 })()

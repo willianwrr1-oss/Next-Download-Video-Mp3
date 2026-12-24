@@ -1,5 +1,7 @@
 package com.willian.nextdownload.ui
 
+import android.net.Uri
+import android.os.Message
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import androidx.activity.compose.BackHandler
@@ -20,6 +22,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,7 +39,17 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.willian.nextdownload.MainViewModel
 import com.willian.nextdownload.engine.Sniffer
 import com.willian.nextdownload.engine.extractUrl
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+/** Links que abririam outra janela seguem na mesma tela se forem do próprio site; os de propaganda são ignorados. */
+private object SameSiteWindows : WebChromeClient() {
+    override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message?): Boolean {
+        val target = view.hitTestResult.extra?.let(Uri::parse)
+        if (isUserGesture && target?.host != null && target.host == Uri.parse(view.url.orEmpty()).host) view.loadUrl(target.toString())
+        return false
+    }
+}
 
 /** Página aberta dentro do app: o usuário navega, entra na conta ou dá play, e o app anota a mídia. */
 @Composable
@@ -48,8 +61,14 @@ fun BrowserScreen(vm: MainViewModel) {
     var count by remember { mutableStateOf(0) }
     val sniffer = remember {
         Sniffer(context.applicationContext).apply {
-            onMedia = { count = it }
             onUrl = { address = it }
+        }
+    }
+    // a página muda o tempo todo; confere de novo a cada 3 segundos
+    LaunchedEffect(web) {
+        while (true) {
+            delay(3000)
+            web?.let { count = sniffer.read(it).media.size }
         }
     }
     BackHandler {
@@ -73,7 +92,7 @@ fun BrowserScreen(vm: MainViewModel) {
             factory = { c ->
                 WebView(c).also {
                     sniffer.attach(it)
-                    it.webChromeClient = WebChromeClient()
+                    it.webChromeClient = SameSiteWindows
                     it.loadUrl(vm.browserUrl)
                     web = it
                 }
@@ -85,7 +104,7 @@ fun BrowserScreen(vm: MainViewModel) {
         )
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
-                if (count == 0) "Dê play no vídeo ou role a página até as fotos." else "Vídeo detectado nesta página.",
+                if (count == 0) "Dê play no vídeo ou role a página até as fotos." else "$count endereço(s) de vídeo detectado(s). Toque em Pegar vídeo.",
                 fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
