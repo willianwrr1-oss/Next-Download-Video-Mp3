@@ -1,0 +1,71 @@
+name: Gerar APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Versão
+        run: |
+          LINE=$(head -n 1 app/src/main/assets/historico.txt)
+          NAME=$(echo "$LINE" | cut -d'|' -f1 | tr -d ' ')
+          CODE=$(( $(date +%s) / 60 ))
+          echo "VERSION_CODE=$CODE" >> "$GITHUB_ENV"
+          echo "VERSION_NAME=$NAME" >> "$GITHUB_ENV"
+          {
+            echo "$LINE" | cut -d'|' -f3- | tr ';' '\n' | sed 's/^ */• /'
+            echo
+            echo "versionCode: $CODE"
+          } > release-notes.md
+
+      - name: Compilar (até 4 tentativas)
+        run: |
+          for i in 1 2 3 4; do
+            gradle :app:assembleRelease --no-daemon --stacktrace && exit 0
+            echo "Tentativa $i falhou."
+            [ $i -lt 4 ] && sleep $(( i * 45 ))
+          done
+          exit 1
+
+      - name: Preparar APK e mostrar assinatura
+        run: |
+          mkdir -p saida
+          cp app/build/outputs/apk/release/app-release.apk saida/NextDownload.apk
+          SIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
+          {
+            echo "## Next Download $VERSION_NAME ($VERSION_CODE)"
+            echo '```'
+            "$SIGNER" verify --print-certs saida/NextDownload.apk
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NextDownload-apk
+          path: saida/NextDownload.apk
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VERSION_NAME }}-${{ env.VERSION_CODE }}
+          name: Next Download ${{ env.VERSION_NAME }}
+          body_path: release-notes.md
+          files: saida/NextDownload.apk
+          make_latest: 'true'
