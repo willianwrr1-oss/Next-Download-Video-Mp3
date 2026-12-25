@@ -2,6 +2,12 @@
 // Procura pelo formato dos dados, não pelo endereço de onde vieram, porque esses endereços mudam sempre.
 (function () {
   if (window.__ig) return;
+  // nas telas de login e de segurança o app não lê nada: só informa em que página está
+  if (/^\/(accounts|challenge|auth_platform|two_factor)/.test(location.pathname)) {
+    window.__ig = { take: function () { return JSON.stringify({ path: location.pathname, ready: true, limited: false, records: [] }); },
+      more: function () {}, post: function () {}, reel: function () {}, profile: function () {}, tray: function () {} };
+    return;
+  }
   var out = [], best_ = {}, scanned = [], limited = false;
   function str(x) { return x === undefined || x === null ? '' : String(x); }
   function pickImage(m, small) {

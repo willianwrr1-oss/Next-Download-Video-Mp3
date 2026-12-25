@@ -5,7 +5,11 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
+import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -67,13 +71,16 @@ import com.willian.nextdownload.engine.InstaPage
 import com.willian.nextdownload.engine.InstaPost
 import com.willian.nextdownload.engine.Only
 import com.willian.nextdownload.engine.Section
+import com.willian.nextdownload.engine.fullSizeWebView
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONTokener
+import java.util.Collections
 
 @SuppressLint("SetJavaScriptEnabled")
-private class InstaWeb(context: Context, val web: WebView) : InstaPage {
+private class InstaWeb(context: Context, val web: WebView, private val note: (String) -> Unit) : InstaPage {
     private val script = context.assets.open("insta.js").bufferedReader().readText()
+    private val failed: MutableSet<String> = Collections.synchronizedSet(HashSet())
     private val early = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
 
     init {
@@ -93,6 +100,22 @@ private class InstaWeb(context: Context, val web: WebView) : InstaPage {
 
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
                 if (!early && "instagram.com/" in url) view.evaluateJavascript(script, null)
+            }
+
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                val host = request.url.host.orEmpty()
+                if (failed.add(host + error.errorCode)) note("  não carregou $host: ${error.description}")
+            }
+
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                note("  o navegador do Android fechou a página")
+                return true
+            }
+        }
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onConsoleMessage(m: ConsoleMessage): Boolean {
+                if (m.messageLevel() == ConsoleMessage.MessageLevel.ERROR && failed.add(m.message().take(60))) note("  erro na página: ${m.message().take(160)}")
+                return true
             }
         }
     }
@@ -116,6 +139,7 @@ private fun toggleSaved(user: String) {
 
 @Composable
 fun InstaScreen(vm: MainViewModel) {
+    val context = LocalContext.current
     val insta = vm.insta
     BackHandler {
         when {
@@ -125,30 +149,48 @@ fun InstaScreen(vm: MainViewModel) {
             else -> vm.tab = Tab.HOME
         }
     }
-    Box(Modifier.fillMaxSize().imePadding()) {
-        // a página fica sempre atrás da lista: o Instagram só carrega mais itens quando ela está na tela
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { c -> WebView(c).also { insta.attach(InstaWeb(c, it)) } },
-            update = { it.isFocusable = insta.showPage },
-            onRelease = {
-                insta.detach()
-                it.stopLoading()
-                it.destroy()
-            },
-        )
-        if (insta.showPage) {
-            Column(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text("Entre na sua conta ou siga o que o Instagram pedir. Depois volte para a lista.", fontSize = 13.sp)
-                Button(onClick = { insta.back() }, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text("Pronto, voltar à lista") }
-            }
-        } else {
-            Organizer(vm, insta)
+    Column(Modifier.fillMaxSize().imePadding()) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            // a página fica sempre atrás da lista: o Instagram só carrega mais itens quando ela está na tela
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { c -> fullSizeWebView(c).also { insta.attach(InstaWeb(c, it, insta::note)) } },
+                update = {
+                    // as duas juntas: só a primeira deixaria os campos de login sem teclado
+                    it.isFocusable = insta.showPage
+                    it.isFocusableInTouchMode = insta.showPage
+                },
+                onRelease = {
+                    insta.detach()
+                    it.stopLoading()
+                    it.destroy()
+                },
+            )
+            if (!insta.showPage) Organizer(vm, insta)
+        }
+        if (insta.showPage) Column(
+            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (insta.blank) {
+                Text(
+                    "A página continua em branco. Se você usa VPN ou bloqueador, libere o Next Download e toque em Recarregar.",
+                    fontSize = 13.sp, color = MaterialTheme.colorScheme.error,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { insta.login() }, modifier = Modifier.weight(1f)) { Text("Recarregar") }
+                    OutlinedButton(onClick = { copyReport(context, insta) }, modifier = Modifier.weight(1f)) { Text("Copiar relatório") }
+                }
+            } else Text("Entre na sua conta ou siga o que o Instagram pedir. Depois volte para a lista.", fontSize = 13.sp)
+            Button(onClick = { insta.back() }, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text("Pronto, voltar à lista") }
         }
     }
+}
+
+private fun copyReport(context: Context, insta: Insta) {
+    val clip = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    clip.setPrimaryClip(ClipData.newPlainText("Relatório", "Next Download ${BuildConfig.VERSION_NAME}\n" + insta.report))
+    Toast.makeText(context, "Relatório copiado.", Toast.LENGTH_SHORT).show()
 }
 
 @Composable
@@ -242,14 +284,7 @@ private fun Header(insta: Insta, posts: List<InstaPost>, highlights: Int) {
                 OutlinedButton(onClick = { insta.showPage = true }, modifier = Modifier.weight(1f)) { Text("Ver a página") }
                 OutlinedButton(onClick = { insta.back() }, modifier = Modifier.weight(1f)) { Text("Tentar de novo") }
             }
-            TextButton(
-                onClick = {
-                    val clip = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    clip.setPrimaryClip(ClipData.newPlainText("Relatório", "Next Download ${BuildConfig.VERSION_NAME}\n" + insta.report))
-                    Toast.makeText(context, "Relatório copiado.", Toast.LENGTH_SHORT).show()
-                },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("Copiar relatório") }
+            TextButton(onClick = { copyReport(context, insta) }, modifier = Modifier.fillMaxWidth()) { Text("Copiar relatório") }
         }
         if (posts.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
             Text("${posts.size} na tela · ${insta.selected.size} marcado(s)", Modifier.weight(1f), fontSize = 13.sp, color = muted)

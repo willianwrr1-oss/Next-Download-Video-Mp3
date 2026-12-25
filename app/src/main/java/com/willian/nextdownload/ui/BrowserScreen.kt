@@ -39,6 +39,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.willian.nextdownload.MainViewModel
 import com.willian.nextdownload.engine.Sniffer
 import com.willian.nextdownload.engine.extractUrl
+import com.willian.nextdownload.engine.fullSizeWebView
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -90,7 +91,7 @@ fun BrowserScreen(vm: MainViewModel) {
         AndroidView(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             factory = { c ->
-                WebView(c).also {
+                fullSizeWebView(c).also {
                     sniffer.attach(it)
                     it.webChromeClient = SameSiteWindows
                     it.loadUrl(vm.browserUrl)

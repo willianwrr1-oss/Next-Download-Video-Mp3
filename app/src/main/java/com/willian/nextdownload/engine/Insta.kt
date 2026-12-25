@@ -32,6 +32,8 @@ class Insta(
     var needLogin by mutableStateOf(false)
     /** Mostra a página de verdade no lugar da lista (login, avisos do Instagram). */
     var showPage by mutableStateOf(false)
+    /** A página abriu e continuou vazia. */
+    var blank by mutableStateOf(false)
     var filter by mutableStateOf("")
     var only by mutableStateOf(Only.ALL)
     var grid by mutableStateOf(mapOf<String, InstaPost>())
@@ -112,7 +114,14 @@ class Insta(
         job = scope.launch {
             runCatching { go(SITE + "accounts/login/") }
             // assim que o login termina, volta sozinho para a lista
-            while (showPage && !loggedIn()) delay(1000)
+            var empty = 0
+            while (showPage && !loggedIn()) {
+                delay(1000)
+                empty = if (page?.eval(FILLED) == "sim") 0 else empty + 1
+                if (empty == 15) note("  tela de login em branco")
+                blank = empty >= 15
+            }
+            blank = false
             if (!showPage) return@launch
             delay(1500)
             job = null
@@ -125,7 +134,7 @@ class Insta(
 
     private val log = StringBuffer()
 
-    private fun note(text: String) {
+    fun note(text: String) {
         if (log.length > 6000) log.setLength(0)
         log.append(text).append('\n')
     }
@@ -133,6 +142,7 @@ class Insta(
     /** Volta da página para a lista e tenta de novo o que faltou. */
     fun back() {
         showPage = false
+        blank = false
         needLogin = false
         ended = emptySet()
         val f = folder
@@ -491,5 +501,6 @@ class Insta(
     private companion object {
         const val SITE = "https://www.instagram.com/"
         const val STEP = 700
+        const val FILLED = "(document.querySelector('input,button,[role=button],img')||(document.body&&document.body.innerText.trim().length>20))?'sim':'nao'"
     }
 }

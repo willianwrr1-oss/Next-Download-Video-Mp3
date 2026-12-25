@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.view.View
+import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -125,6 +126,14 @@ class Sniffer(private val context: Context) {
     }
 }
 
+/**
+ * Sem estas medidas o WebView se considera com altura zero: páginas que usam a altura da tela ficam em branco
+ * e listas que carregam ao aparecer nunca carregam.
+ */
+fun fullSizeWebView(context: Context): WebView = WebView(context).apply {
+    layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+}
+
 object HiddenPage {
     /** Tenta iniciar o vídeo sem som; se não houver nenhum tocando, clica no botão de play do player. */
     private const val PLAY = "(function(){var on=false;document.querySelectorAll('video').forEach(function(v){v.muted=true;" +
@@ -134,7 +143,7 @@ object HiddenPage {
 
     /** Carrega a página sem mostrá-la, rola até o fim e devolve o que encontrou. */
     suspend fun load(context: Context, url: String, wantPhotos: Boolean, onUpdate: (Found) -> Unit = {}): Found = withContext(Dispatchers.Main) {
-        val web = WebView(context)
+        val web = fullSizeWebView(context)
         try {
             web.measure(
                 View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
