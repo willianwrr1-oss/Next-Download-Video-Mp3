@@ -22,6 +22,8 @@ data class InstaPost(
     val media: List<InstaMedia>,
     /** Miniatura vista na tela, enquanto a foto ou o vídeo de verdade não foi carregado. */
     val cover: String = "",
+    /** Lido só do que estava desenhado: pode haver mais fotos no post. */
+    val partial: Boolean = false,
 ) {
     val thumb: String get() = media.firstOrNull()?.thumb?.ifEmpty { null } ?: cover
     val hasVideo: Boolean get() = reel || media.any { it.isVideo }
@@ -37,7 +39,8 @@ data class InstaFolder(val id: String, val title: String, val cover: String, val
 
 sealed interface InstaLink {
     data class Profile(val user: String, val reels: Boolean = false) : InstaLink
-    data class Post(val code: String) : InstaLink
+    /** [index] é a foto apontada pelo link (img_index), começando em 1; 0 quando não há. */
+    data class Post(val code: String, val index: Int = 0) : InstaLink
     data class Stories(val user: String) : InstaLink
     data class Highlight(val id: String) : InstaLink
     /** Link curto de compartilhamento: só a página sabe para onde ele vai. */
@@ -53,9 +56,10 @@ fun parseInsta(url: String): InstaLink? {
     val parts = url.substringAfter("://").substringAfter('/', "").substringBefore('?').substringBefore('#').split('/').filter { it.isNotEmpty() }
     val first = parts.getOrNull(0) ?: return null
     val second = parts.getOrNull(1)
+    val index = Regex("""[?&]img_index=(\d{1,2})""").find(url)?.groupValues?.get(1)?.toInt() ?: 0
     return when {
         first == "share" -> InstaLink.Share(url)
-        first in setOf("p", "reel", "reels", "tv") -> second?.takeIf { it != "audio" }?.let { InstaLink.Post(it) }
+        first in setOf("p", "reel", "reels", "tv") -> second?.takeIf { it != "audio" }?.let { InstaLink.Post(it, index) }
         first == "stories" && second == "highlights" -> parts.getOrNull(2)?.let { InstaLink.Highlight(it) }
         first == "stories" -> second?.let { InstaLink.Stories(it) }
         first == "s" -> second?.let { s ->
@@ -63,7 +67,7 @@ fun parseInsta(url: String): InstaLink? {
                 ?.takeIf { id -> id.isNotEmpty() && id.all(Char::isDigit) }?.let { InstaLink.Highlight(it) }
         }
         first in reserved || !userName.matches(first) -> null
-        second in setOf("p", "reel", "tv") -> parts.getOrNull(2)?.let { InstaLink.Post(it) }
+        second in setOf("p", "reel", "tv") -> parts.getOrNull(2)?.let { InstaLink.Post(it, index) }
         else -> InstaLink.Profile(first.lowercase(), second == "reels")
     }
 }
@@ -88,7 +92,7 @@ private fun readPost(o: JSONObject) = InstaPost(
     media = o.optJSONArray("m").list { m ->
         InstaMedia(m.optString("i"), m.optString("u"), m.optString("t").ifEmpty { m.optString("u") }, m.optString("v").ifEmpty { null }, m.optBoolean("s"), m.optInt("d"))
     },
-    cover = o.optString("th"),
+    cover = o.optString("th"), partial = o.optBoolean("x"),
 )
 
 fun readBatch(json: String): InstaBatch {
@@ -111,7 +115,8 @@ fun InstaPost.plus(o: InstaPost): InstaPost {
     fun weight(p: InstaPost) = p.media.size * 2 + p.media.count { !it.video.isNullOrEmpty() }
     return copy(
         user = user.ifEmpty { o.user }, caption = caption.ifEmpty { o.caption }, time = maxOf(time, o.time), reel = reel || o.reel,
-        count = maxOf(count, o.count), media = if (weight(o) >= weight(this)) o.media else media, cover = cover.ifEmpty { o.cover },
+        count = maxOf(count, o.count), media = if (partial != o.partial && media.size == o.media.size) { if (partial) o.media else media } else if (weight(o) >= weight(this)) o.media else media, cover = cover.ifEmpty { o.cover },
+        partial = partial && o.partial,
     )
 }
 

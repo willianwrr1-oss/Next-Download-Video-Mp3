@@ -127,6 +127,45 @@
         r: m[2] === 'reel', n: 1, m: [], th: img.currentSrc || img.src });
     });
   }
+  // texto entre aspas a partir de uma posição; a aspa que fecha tem tantas barras antes quanto a que abre
+  function quoted(t, at) {
+    var start = at;
+    while (t[start] === '\\') start++;
+    if (t[start] !== '"') return '';
+    for (var k = start + 1; (k = t.indexOf('"', k)) >= 0; k++) {
+      var bars = 0;
+      while (t[k - 1 - bars] === '\\') bars++;
+      if (bars === start - at) return t.slice(start + 1, k - bars);
+    }
+    return '';
+  }
+  // página pública de incorporar (/embed/): mostra um post sem login
+  function embed() {
+    var m = /\/(p|reel|tv)\/([\w-]+)\/embed/.exec(location.pathname);
+    if (!m) return;
+    document.querySelectorAll('script:not([src])').forEach(function (s) {
+      if (scanned.indexOf(s) >= 0) return;
+      scanned.push(s);
+      var t = s.textContent, re = /\\?"contextJSON\\?"\s*:\s*/g;
+      while (re.exec(t)) {
+        // texto JSON dentro de texto JSON, às vezes escapado mais de uma vez
+        var body = quoted(t, re.lastIndex);
+        if (!body) continue;
+        for (var i = 0; i < 4; i++) {
+          try { walk(JSON.parse(body)); break; } catch (e) {}
+          try { body = JSON.parse('"' + body + '"'); } catch (e) { break; }
+        }
+      }
+    });
+    var img = document.querySelector('img.EmbeddedMediaImage'), v = document.querySelector('video'), src = v && (v.currentSrc || v.src);
+    if (!img && !/^https:/.test(src || '')) return;
+    var pick = img ? (img.currentSrc || img.src) : '', w = 0;
+    String((img && img.srcset) || '').split(/,\s+/).forEach(function (x) { var a = x.trim().split(/\s+/), n = parseInt(a[1]) || 0; if (a[0] && n > w) { w = n; pick = a[0]; } });
+    var name = document.querySelector('.UsernameText,.CaptionUsername'), cap = document.querySelector('.Caption');
+    var video = /^https:/.test(src || '') ? src : '', reel = m[1] === 'reel' || !!v;
+    emit('e' + m[2] + !!video, 1, { k: 'post', code: m[2], user: str(name && name.textContent).trim(), pk: '', co: [], c: str(cap && cap.innerText).slice(0, 1500), t: 0,
+      r: reel, n: 1, m: [{ i: '', u: pick, t: pick, v: video, s: reel, d: 0 }], x: true });
+  }
   function codeOf(pk) {
     var abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_', n = BigInt(pk), s = '';
     while (n > 0) { s = abc[Number(n % BigInt(64))] + s; n = n / BigInt(64); }
@@ -146,6 +185,7 @@
   window.__ig = {
     take: function () {
       embedded();
+      embed();
       visible();
       var r = out;
       out = [];

@@ -75,7 +75,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         scope = viewModelScope,
         loggedIn = { "sessionid=" in Http.cookies("https://www.instagram.com/").orEmpty() },
         enqueue = { list ->
-            Queue.add(getApplication(), list.map { (item, kind) -> Job(item, kind, if (kind == Kind.VIDEO) "best" else "") })
+            Queue.add(getApplication(), list.map { (item, kind) -> Job(item, kind, when (kind) { Kind.VIDEO -> "best"; Kind.AUDIO -> Prefs.audioQuality; Kind.PHOTO -> "" }) })
             tab = Tab.QUEUE
         },
     )

@@ -1,3 +1,4 @@
+1.4.0|2026-12-25|Link de um post do Instagram abre só aquela foto, vídeo ou reel, com botão de baixar; Funciona sem login em muitos posts públicos; Link de uma foto do carrossel começa por ela; Opção de baixar só o som; Botão Colar link
 1.3.3|2026-12-24|Instagram: a lista continua carregando sozinha ao chegar no fim; Mostra quantas publicações já apareceram e o total do perfil; Com filtro, botão para procurar em mais publicações
 1.3.2|2026-12-24|Correção da tela em branco ao entrar no Instagram e de páginas que não carregavam a lista; A página de login não fica mais coberta pelos botões; Aviso e relatório quando a página continua em branco
 1.3.1|2026-12-24|Instagram sem login: mostra as publicações que o site deixa ver; Aviso diz se foi o Instagram que pediu login ou se a página abriu sem entregar as publicações; Depois do login, volta sozinho para a lista; Copiar relatório na tela do Instagram

@@ -40,6 +40,8 @@ class Insta(
     var reels by mutableStateOf(mapOf<String, InstaPost>())
     var stories by mutableStateOf(listOf<InstaPost>())
     var highlights by mutableStateOf(mapOf<String, InstaFolder>())
+    /** Post aberto por um link, com botão próprio de baixar. */
+    var direct by mutableStateOf<InstaPost?>(null)
     /** Destaque, post ou carrossel aberto. */
     var folder by mutableStateOf<InstaFolder?>(null)
     var selected by mutableStateOf(mapOf<String, InstaPost>())
@@ -78,7 +80,7 @@ class Insta(
 
     fun close() {
         cancel()
-        user = ""; text = ""; error = null; folder = null; filter = ""; only = Only.ALL
+        user = ""; text = ""; error = null; folder = null; direct = null; filter = ""; only = Only.ALL
         grid = emptyMap(); reels = emptyMap(); stories = emptyList(); highlights = emptyMap()
         selected = emptyMap(); ended = emptySet(); needLogin = false; showPage = false
         pk = ""; closed = false; total = 0
@@ -89,7 +91,7 @@ class Insta(
         when (val link = parseInstaText(input)) {
             null -> error = "Escreva o nome da página (ex.: @receitas) ou cole um link do Instagram."
             is InstaLink.Profile -> openProfile(link.user, if (link.reels) Section.REELS else Section.GRID)
-            is InstaLink.Post -> openPost(link.code)
+            is InstaLink.Post -> openPost(link.code, link.index)
             is InstaLink.Stories -> openProfile(link.user, Section.STORIES)
             is InstaLink.Highlight -> openHighlight(InstaFolder(link.id, "Destaque", "", emptyList()))
             is InstaLink.Share -> run("Abrindo o link…") {
@@ -105,7 +107,7 @@ class Insta(
 
     private fun address(l: InstaLink): String = "https://www.instagram.com/" + when (l) {
         is InstaLink.Profile -> l.user + if (l.reels) "/reels/" else "/"
-        is InstaLink.Post -> "p/${l.code}/"
+        is InstaLink.Post -> "p/${l.code}/" + if (l.index > 0) "?img_index=${l.index}" else ""
         is InstaLink.Stories -> "stories/${l.user}/"
         is InstaLink.Highlight -> "stories/highlights/${l.id}/"
         is InstaLink.Share -> ""
@@ -153,7 +155,7 @@ class Insta(
         when {
             user.isEmpty() && f == null -> error = null
             f != null && f.items.isEmpty() && f.id.startsWith("highlight") -> openHighlight(f)
-            f != null && f.items.isEmpty() -> openPost(f.id)
+            f != null && (f.items.isEmpty() || direct?.partial == true) -> openPost(f.id)
             f == null -> choose(section)
         }
     }
@@ -167,6 +169,7 @@ class Insta(
         }
         text = "@$name"
         folder = null
+        direct = null
         choose(first)
     }
 
@@ -300,17 +303,34 @@ class Insta(
         }
     }
 
-    fun openPost(code: String) {
+    /** Link de um post só: mostra apenas ele, pronto para baixar. */
+    fun openPost(code: String, index: Int = 0) {
         folder = InstaFolder(code, "Publicação", "", emptyList())
+        direct = null
+        only = Only.ALL
         error = null
         run("Abrindo a publicação…") {
-            val post = resolve(code)
+            val post = resolve(code, link = true)
             if (post == null) explain("Essa publicação não abriu. Ela pode ter sido apagada ou ser de um perfil privado.")
             else {
-                if (user.isEmpty()) user = post.user.lowercase()
                 show(post)
+                // o link aponta para uma foto do carrossel: começa por ela
+                direct = post.pieces().getOrNull(index - 1)?.takeIf { post.media.size > 1 } ?: post
             }
         }
+    }
+
+    /** Troca o destaque do cartão entre uma parte do carrossel e o post inteiro. */
+    fun focus(p: InstaPost) {
+        direct = p
+    }
+
+    fun whole(): InstaPost? = direct?.let { loose[it.code.substringBefore('#')] }
+
+    /** Baixa sem precisar marcar nada. */
+    fun downloadNow(p: InstaPost, audio: Boolean = false) {
+        val list = jobs(p).filter { !audio || it.second == Kind.VIDEO }
+        enqueue(if (audio) list.map { it.first to Kind.AUDIO } else list)
     }
 
     /** Abre um carrossel para escolher as partes. */
@@ -330,6 +350,7 @@ class Insta(
     fun closeFolder() {
         cancel()
         folder = null
+        direct = null
         error = null
     }
 
@@ -392,19 +413,30 @@ class Insta(
         VideoItem("https://www.instagram.com/p/${p.code.substringBefore('#')}/", instaName(p, owner), 0, owner, p.thumb, cookies = true, named = true, folder = dir) to Kind.VIDEO
 
     /** Dados completos de um post: primeiro pela consulta direta, depois abrindo a página dele. */
-    private suspend fun resolve(code: String, light: Boolean = false): InstaPost? {
-        loose[code]?.takeIf { it.complete }?.let { return it }
-        fun done() = loose[code]?.complete == true
+    private suspend fun resolve(code: String, light: Boolean = false, link: Boolean = false): InstaPost? {
+        fun done() = loose[code]?.let { it.complete && !it.partial } == true
+        if (done()) return loose[code]
         if (light) {
             if (current.isEmpty()) go(SITE)
             ask("post", code)
             if (gather(7) { done() }) return loose[code]
             if (limited) return loose[code]
         }
+        // sem login, a página de incorporar costuma abrir onde a do post manda para o login
+        val embed = "https://www.instagram.com/p/$code/embed/captioned/"
+        val first = link && !loggedIn()
+        if (first) {
+            go(embed)
+            if (gather(8) { done() } || limited) return loose[code]
+        }
         go("https://www.instagram.com/p/$code/")
         if (!gather(8) { done() } && !light) {
             ask("post", code)
             gather(7) { done() }
+        }
+        if (!first && !limited && loose[code]?.complete != true) {
+            go(embed)
+            gather(8) { done() }
         }
         return loose[code]
     }

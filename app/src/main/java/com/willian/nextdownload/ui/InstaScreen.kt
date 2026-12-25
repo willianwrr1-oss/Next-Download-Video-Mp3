@@ -213,7 +213,8 @@ private fun Organizer(vm: MainViewModel, insta: Insta) {
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) { Header(insta, posts, highlights.size) }
             items(highlights, key = { it.id }) { f -> HighlightCell(f) { insta.openHighlight(f) } }
-            items(posts, key = { it.code }) { p -> PostCell(insta, p) }
+            // um link de item único já aparece no cartão; a grade só serve quando há mais de um
+            if (insta.direct == null || (folder?.items?.size ?: 0) > 1) items(posts, key = { it.code }) { p -> PostCell(insta, p) }
             val pages = folder == null && (insta.section == Section.GRID || insta.section == Section.REELS)
             if (pages && insta.loaded() > 0) item(span = { GridItemSpan(maxLineSpan) }) { Footer(insta) }
         }
@@ -263,12 +264,24 @@ private fun Header(insta: Insta, posts: List<InstaPost>, highlights: Int) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = insta.text, onValueChange = { insta.text = it }, modifier = Modifier.weight(1f), singleLine = true,
-                placeholder = { Text("@pagina ou link") },
+                placeholder = { Text("@pagina ou link do post") },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                 keyboardActions = KeyboardActions(onGo = { insta.open(insta.text) }),
             )
             Button(onClick = { insta.open(insta.text) }) { Text("Abrir") }
         }
+        OutlinedButton(
+            onClick = {
+                val clip = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                val copied = clip.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                if (copied.isBlank()) insta.error = "A área de transferência está vazia."
+                else {
+                    insta.text = copied.trim()
+                    insta.open(copied)
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Colar link") }
         if (insta.user.isEmpty() && folder == null) {
             val saved = pages()
             if (saved.isNotEmpty()) Text("Páginas salvas", fontWeight = FontWeight.Bold)
@@ -292,7 +305,8 @@ private fun Header(insta: Insta, posts: List<InstaPost>, highlights: Int) {
                 Text(folder.title, Modifier.weight(1f), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        if (folder != null || (insta.user.isNotEmpty() && insta.section != Section.HIGHLIGHTS && insta.section != Section.REELS)) {
+        insta.direct?.let { DirectCard(insta, it) }
+        if ((folder != null && insta.direct == null) || (folder == null && insta.user.isNotEmpty() && insta.section != Section.HIGHLIGHTS && insta.section != Section.REELS)) {
             Pills(Only.entries.map { it.label }, insta.only.ordinal) { insta.only = Only.entries[it] }
         }
         insta.busy?.let {
@@ -311,12 +325,43 @@ private fun Header(insta: Insta, posts: List<InstaPost>, highlights: Int) {
             }
             TextButton(onClick = { copyReport(context, insta) }, modifier = Modifier.fillMaxWidth()) { Text("Copiar relatório") }
         }
-        if (posts.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
+        if (posts.isNotEmpty() && (insta.direct == null || posts.size > 1)) Row(verticalAlignment = Alignment.CenterVertically) {
             val all = if (folder == null && insta.section == Section.GRID && insta.total > 0) " de ${insta.total}" else ""
             Text("${posts.size}$all na lista · ${insta.selected.size} marcado(s)", Modifier.weight(1f), fontSize = 13.sp, color = muted)
             TextButton(onClick = { insta.selected = insta.selected + posts.associateBy { it.code } }) { Text("Marcar todos") }
-        } else if (insta.busy == null && insta.error == null && insta.user.isNotEmpty() && highlights == 0) {
+        } else if (insta.direct == null && insta.busy == null && insta.error == null && insta.user.isNotEmpty() && highlights == 0) {
             Text("Nada para mostrar com esse filtro. Só procura no que já foi carregado.", color = muted)
+        }
+    }
+}
+
+/** Um post aberto pelo link: prévia e botões de baixar. */
+@Composable
+private fun DirectCard(insta: Insta, p: InstaPost) {
+    val whole = insta.whole() ?: p
+    val owner = p.user.ifEmpty { whole.user }
+    val several = whole.media.size > 1
+    val one = p.media.size <= 1
+    Panel(Modifier.fillMaxWidth(), selected = true) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.outlineVariant)) {
+                Picture(p.media.firstOrNull()?.image?.ifEmpty { null } ?: p.thumb, Modifier.fillMaxSize())
+            }
+            if (owner.isNotEmpty()) Text("@$owner", fontWeight = FontWeight.Bold)
+            if (whole.caption.isNotBlank()) Text(whole.caption.trim(), fontSize = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            if (one) Button(onClick = { insta.downloadNow(p) }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                Text(if (p.hasVideo) "Baixar vídeo" else "Baixar foto", fontWeight = FontWeight.Bold)
+            }
+            if (several) {
+                if (one) OutlinedButton(onClick = { insta.downloadNow(whole) }, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Baixar os ${whole.media.size} itens do post") }
+                else Button(onClick = { insta.downloadNow(whole) }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Baixar os ${whole.media.size} itens", fontWeight = FontWeight.Bold) }
+            }
+            if (p.hasVideo) OutlinedButton(onClick = { insta.downloadNow(p, audio = true) }, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Baixar só o som") }
+            if (whole.partial) {
+                Text("Sem login, o Instagram pode ter mostrado só uma parte deste post.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(onClick = { insta.login() }) { Text("Entrar para ver tudo") }
+            }
+            if (several) Text("Ou toque abaixo para marcar só alguns.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
