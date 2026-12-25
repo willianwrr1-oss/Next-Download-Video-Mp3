@@ -45,6 +45,9 @@ class Insta(
     var selected by mutableStateOf(mapOf<String, InstaPost>())
     var ended by mutableStateOf(setOf<Section>())
 
+    /** Total de publicações que o perfil informa ter; 0 se não informou. */
+    var total by mutableStateOf(0)
+
     private var page: InstaPage? = null
     private var job: Job? = null
     private var pk = ""
@@ -52,6 +55,7 @@ class Insta(
     private var path = ""
     private var limited = false
     private var changes = 0
+    private var posts = 0
     private var current = ""
     private val loose = HashMap<String, InstaPost>()
     private val opened = HashMap<String, InstaFolder>()
@@ -77,7 +81,7 @@ class Insta(
         user = ""; text = ""; error = null; folder = null; filter = ""; only = Only.ALL
         grid = emptyMap(); reels = emptyMap(); stories = emptyList(); highlights = emptyMap()
         selected = emptyMap(); ended = emptySet(); needLogin = false; showPage = false
-        pk = ""; closed = false
+        pk = ""; closed = false; total = 0
         opened.clear()
     }
 
@@ -224,23 +228,41 @@ class Insta(
         )
     }
 
-    /** Mais publicações da seção aberta. Só avança quando o usuário pede. */
-    fun more() {
+    /** Quantas publicações da seção aberta já estão na lista. */
+    fun loaded(): Int = if (section == Section.REELS) reels.size else grid.size
+
+    /**
+     * Mais [batches] blocos da seção aberta (cada bloco costuma ter 12). Só anda quando o usuário chega
+     * ao fim da lista ou pede, com pausa entre os blocos.
+     */
+    fun more(batches: Int = 2) {
         val s = section
         run("Carregando mais…") {
             fun size() = if (s == Section.REELS) reels.size else grid.size
-            val before = size()
+            var before = size()
             if (current != home(s)) {
                 go(home(s))
-                gather(8) { changes > 0 }
+                gather(10) { changes > 0 }
             }
-            for (turn in 1..12) {
-                if (size() > before || limited || blocked()) break
+            var got = 0
+            var still = 0
+            // blocos já conhecidos contam como avanço: ao reabrir a página, ela recomeça do início
+            for (turn in 1..60) {
+                if (limited || blocked() || got >= batches || still >= 3) break
+                val seen = posts
                 page?.eval("window.__ig&&window.__ig.more()")
-                gather(4) { size() > before }
+                gather(6) { posts > seen }
+                if (posts == seen) still++ else still = 0
+                if (size() > before) {
+                    before = size()
+                    got++
+                    busy = "Carregando mais… ${size()}" + if (total > 0 && s == Section.GRID) " de $total" else ""
+                }
+                delay(700)
             }
+            note("  mais: $got blocos, ${size()} na lista, total $total")
             if (limited || blocked()) explain("")
-            else if (size() == before) {
+            else if (still >= 3) {
                 ended = ended + s
                 if (!loggedIn()) {
                     needLogin = true
@@ -248,6 +270,13 @@ class Insta(
                 }
             }
         }
+    }
+
+    /** Tenta outra vez depois de a página ter parado de entregar. */
+    fun retryMore() {
+        ended = ended - section
+        current = ""
+        more()
     }
 
     fun openHighlight(f: InstaFolder) {
@@ -472,9 +501,11 @@ class Insta(
             if (user.isNotEmpty() && it.user == user) {
                 pk = it.pk
                 closed = it.closed
+                if (it.total > 0) total = it.total
             }
         }
         r.post?.let { p ->
+            posts++
             loose[p.code] = loose[p.code]?.plus(p) ?: p
             val whole = loose[p.code]!!
             if (p.code in grid) grid = grid + (p.code to whole)

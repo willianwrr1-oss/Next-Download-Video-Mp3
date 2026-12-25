@@ -64,7 +64,10 @@
           { k: 'folder', id: id, title: str(o.title), cover: str(ci.url || cover.thumbnail_src), user: str(o.user && o.user.username), items: stories });
         continue;
       }
-      if (o.username && 'is_private' in o) emit('u' + o.username, 1, { k: 'user', user: str(o.username), pk: str(o.pk || o.id), priv: o.is_private === true, name: str(o.full_name) });
+      if (o.username && 'is_private' in o) {
+        var total = o.media_count || (o.edge_owner_to_timeline_media && o.edge_owner_to_timeline_media.count) || 0;
+        emit('u' + o.username, total ? 2 : 1, { k: 'user', total: total, user: str(o.username), pk: str(o.pk || o.id), priv: o.is_private === true, name: str(o.full_name) });
+      }
       // sem login, o post vem só com o número
       if (!o.code && !o.shortcode && /^\d{6,}/.test(str(o.pk || o.id)) && isMedia(o) && (o.user || o.owner || 'caption' in o)) {
         o = Object.assign({}, o, { code: codeOf(str(o.pk || o.id).split('_')[0]) });
@@ -149,8 +152,17 @@
       return JSON.stringify({ path: location.pathname, ready: document.readyState !== 'loading', limited: limited, records: r });
     },
     more: function () {
-      window.scrollTo(0, document.documentElement.scrollHeight);
-      window.dispatchEvent(new Event('scroll'));
+      // sobe um pouco e desce de novo: parado no fim, o Instagram não percebe que precisa carregar
+      var links = document.querySelectorAll('a[href*="/p/"],a[href*="/reel/"]'), last = links[links.length - 1];
+      if (links.length > 6) links[links.length - 6].scrollIntoView();
+      window.scrollBy(0, -window.innerHeight);
+      setTimeout(function () {
+        if (last && last.isConnected) last.scrollIntoView({ block: 'end' });
+        // a grade pode rolar dentro de um quadro próprio
+        for (var e = last; e; e = e.parentElement) if (e.scrollHeight > e.clientHeight + 50) e.scrollTop = e.scrollHeight;
+        window.scrollTo(0, document.documentElement.scrollHeight);
+        window.dispatchEvent(new Event('scroll'));
+      }, 250);
       return 1;
     },
     // alternativas para quando a página não entrega os dados sozinha

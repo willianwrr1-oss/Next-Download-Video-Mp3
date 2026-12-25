@@ -44,6 +44,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,6 +74,7 @@ import com.willian.nextdownload.engine.Only
 import com.willian.nextdownload.engine.Section
 import com.willian.nextdownload.engine.fullSizeWebView
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONTokener
 import java.util.Collections
@@ -89,6 +91,9 @@ private class InstaWeb(context: Context, val web: WebView, private val note: (St
             domStorageEnabled = true
             allowFileAccess = false
             allowContentAccess = false
+            // respeita a largura de celular que a página pede, sem cortar os lados
+            useWideViewPort = true
+            loadWithOverviewMode = true
             mediaPlaybackRequiresUserGesture = true
             setSupportMultipleWindows(true)
         }
@@ -209,12 +214,8 @@ private fun Organizer(vm: MainViewModel, insta: Insta) {
             item(span = { GridItemSpan(maxLineSpan) }) { Header(insta, posts, highlights.size) }
             items(highlights, key = { it.id }) { f -> HighlightCell(f) { insta.openHighlight(f) } }
             items(posts, key = { it.code }) { p -> PostCell(insta, p) }
-            val canLoad = folder == null && (insta.section == Section.GRID || insta.section == Section.REELS) && insta.section !in insta.ended
-            if (canLoad && insta.busy == null && (insta.grid.isNotEmpty() || insta.reels.isNotEmpty())) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    OutlinedButton(onClick = { insta.more() }, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text("Carregar mais") }
-                }
-            }
+            val pages = folder == null && (insta.section == Section.GRID || insta.section == Section.REELS)
+            if (pages && insta.loaded() > 0) item(span = { GridItemSpan(maxLineSpan) }) { Footer(insta) }
         }
         if (insta.selected.isNotEmpty()) Row(
             Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
@@ -224,6 +225,30 @@ private fun Organizer(vm: MainViewModel, insta: Insta) {
             Button(onClick = { insta.download() }, enabled = insta.busy == null, modifier = Modifier.weight(2f).height(52.dp)) {
                 Text("Baixar ${insta.selected.values.sumOf { it.count }} arquivo(s)", fontWeight = FontWeight.Bold)
             }
+        }
+    }
+}
+
+/** Fim da lista: carrega sozinho quando o usuário chega aqui. */
+@Composable
+private fun Footer(insta: Insta) {
+    val filtering = insta.filter.isNotBlank() || insta.only != Only.ALL
+    val ended = insta.section in insta.ended
+    // com filtro a lista fica curta e o fim está sempre visível; aí só avança pelo botão
+    LaunchedEffect(insta.section, insta.loaded()) {
+        delay(400)
+        if (!filtering && !ended && insta.busy == null && insta.error == null) insta.more()
+    }
+    Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val busy = insta.busy
+        if (busy != null) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+            Text(busy, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else if (ended) {
+            Text("A página parou de entregar publicações.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedButton(onClick = { insta.retryMore() }, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text("Tentar carregar mais") }
+        } else OutlinedButton(onClick = { insta.more(5) }, modifier = Modifier.fillMaxWidth().height(50.dp)) {
+            Text(if (filtering) "Procurar em mais publicações" else "Carregar mais")
         }
     }
 }
@@ -287,7 +312,8 @@ private fun Header(insta: Insta, posts: List<InstaPost>, highlights: Int) {
             TextButton(onClick = { copyReport(context, insta) }, modifier = Modifier.fillMaxWidth()) { Text("Copiar relatório") }
         }
         if (posts.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("${posts.size} na tela · ${insta.selected.size} marcado(s)", Modifier.weight(1f), fontSize = 13.sp, color = muted)
+            val all = if (folder == null && insta.section == Section.GRID && insta.total > 0) " de ${insta.total}" else ""
+            Text("${posts.size}$all na lista · ${insta.selected.size} marcado(s)", Modifier.weight(1f), fontSize = 13.sp, color = muted)
             TextButton(onClick = { insta.selected = insta.selected + posts.associateBy { it.code } }) { Text("Marcar todos") }
         } else if (insta.busy == null && insta.error == null && insta.user.isNotEmpty() && highlights == 0) {
             Text("Nada para mostrar com esse filtro. Só procura no que já foi carregado.", color = muted)

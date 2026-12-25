@@ -76,7 +76,7 @@ fun parseInstaText(text: String): InstaLink? {
     return extractUrl(t)?.let(::parseInsta)
 }
 
-class InstaUser(val user: String, val pk: String, val closed: Boolean)
+class InstaUser(val user: String, val pk: String, val closed: Boolean, val total: Int = 0)
 class InstaRecord(val path: String, val post: InstaPost? = null, val pk: String = "", val coauthors: List<String> = emptyList(), val folder: InstaFolder? = null, val folderUser: String = "", val user: InstaUser? = null)
 class InstaBatch(val path: String, val ready: Boolean, val limited: Boolean, val records: List<InstaRecord>)
 
@@ -96,7 +96,7 @@ fun readBatch(json: String): InstaBatch {
     return InstaBatch(o.optString("path"), o.optBoolean("ready"), o.optBoolean("limited"), o.optJSONArray("records").list { r ->
         val path = r.optString("p")
         when (r.optString("k")) {
-            "user" -> InstaRecord(path, user = InstaUser(r.optString("user").lowercase(), r.optString("pk"), r.optBoolean("priv")))
+            "user" -> InstaRecord(path, user = InstaUser(r.optString("user").lowercase(), r.optString("pk"), r.optBoolean("priv"), r.optInt("total")))
             "folder" -> InstaRecord(path, folder = InstaFolder(r.optString("id"), r.optString("title"), r.optString("cover"), r.optJSONArray("items").list(::readPost)), folderUser = r.optString("user").lowercase())
             else -> {
                 val co = r.optJSONArray("co")
