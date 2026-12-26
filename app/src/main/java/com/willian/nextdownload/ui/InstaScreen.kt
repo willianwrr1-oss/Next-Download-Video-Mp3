@@ -66,6 +66,7 @@ import com.willian.nextdownload.BuildConfig
 import com.willian.nextdownload.MainViewModel
 import com.willian.nextdownload.Tab
 import com.willian.nextdownload.data.Prefs
+import com.willian.nextdownload.data.SavedPages
 import com.willian.nextdownload.engine.Insta
 import com.willian.nextdownload.engine.InstaFolder
 import com.willian.nextdownload.engine.InstaPage
@@ -133,13 +134,6 @@ private class InstaWeb(context: Context, val web: WebView, private val note: (St
         val raw = withTimeoutOrNull(8000) { answer.await() } ?: return ""
         return runCatching { JSONTokener(raw).nextValue() as? String }.getOrNull().orEmpty()
     }
-}
-
-private fun pages(): List<String> = Prefs.instaPages.split('\n').filter { it.isNotBlank() }
-
-private fun toggleSaved(user: String) {
-    val list = pages()
-    Prefs.instaPages = (if (user in list) list - user else (list + user).sorted()).joinToString("\n")
 }
 
 @Composable
@@ -283,15 +277,24 @@ private fun Header(insta: Insta, posts: List<InstaPost>, highlights: Int) {
             modifier = Modifier.fillMaxWidth(),
         ) { Text("Colar link") }
         if (insta.user.isEmpty() && folder == null) {
-            val saved = pages()
-            if (saved.isNotEmpty()) Text("Páginas salvas", fontWeight = FontWeight.Bold)
+            val saved = SavedPages.list
+            Text(if (saved.isEmpty()) "Páginas salvas" else "Páginas salvas (${saved.size})", fontWeight = FontWeight.Bold)
+            if (saved.isEmpty()) Text("Nenhuma página salva ainda. Abra uma página e toque em ☆ Salvar página.", color = muted)
             saved.forEach { name -> Line("@$name", "Abrir") { insta.openProfile(name) } }
             Text("Digite o nome de uma página pública para ver a Grade, os Reels, os Destaques e os Stories separados.", color = muted)
             OutlinedButton(onClick = { insta.login() }, modifier = Modifier.fillMaxWidth()) { Text("Entrar no Instagram") }
         } else if (folder == null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("@${insta.user}", Modifier.weight(1f), fontWeight = FontWeight.Bold)
-                TextButton(onClick = { toggleSaved(insta.user) }) { Text(if (insta.user in pages()) "★ Salva" else "☆ Salvar página") }
+                TextButton(onClick = {
+                    val gravou = SavedPages.toggle(insta.user)
+                    val msg = when {
+                        !gravou -> "Não consegui gravar a página no aparelho."
+                        SavedPages.has(insta.user) -> "Página @${insta.user} salva (${SavedPages.list.size} no total)."
+                        else -> "Página @${insta.user} removida das salvas."
+                    }
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }) { Text(if (SavedPages.has(insta.user)) "★ Salva" else "☆ Salvar página") }
                 TextButton(onClick = { insta.close() }) { Text("Trocar") }
             }
             Pills(Section.entries.map { it.label }, insta.section.ordinal) { insta.choose(Section.entries[it]) }
